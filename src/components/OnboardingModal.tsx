@@ -42,8 +42,8 @@ export function OnboardingModal() {
       ),
       note: tr(
         language,
-        'Seluruh transaksi demo berjalan aman di perangkat Anda hingga PI_API_KEY diaktifkan.',
-        'All demo transactions run safely on your device until PI_API_KEY is configured.'
+        'Mode Demo lokal tetap tersedia. Masuk dengan Pi untuk identitas terverifikasi.',
+        'Local Demo Mode remains available. Sign in with Pi for a verified identity.'
       ),
     },
     {

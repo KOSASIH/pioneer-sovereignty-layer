@@ -95,6 +95,59 @@ router.get('/health', (_req: Request, res: Response) => {
 });
 
 /**
+ * POST /api/pi-auth
+ * Verifies a Pi Network user accessToken against https://api.minepi.com/v2/me
+ * and returns only { uid, username }. Never exposes PI_API_KEY to the client.
+ */
+router.post('/pi-auth', async (req: Request, res: Response) => {
+  const rawToken = typeof req.body?.accessToken === 'string' ? req.body.accessToken.trim() : '';
+  if (
+    rawToken.length < 10 ||
+    rawToken.length > 4096 ||
+    /[\s\u0000-\u001F\u007F]/.test(rawToken)
+  ) {
+    res.status(400).json({ error: 'Missing or invalid accessToken' });
+    return;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const meRes = await fetch('https://api.minepi.com/v2/me', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${rawToken}`,
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    if (!meRes.ok) {
+      res.status(meRes.status === 401 || meRes.status === 403 ? 401 : 502).json({
+        error: 'Pi access token verification failed',
+      });
+      return;
+    }
+    const data = (await meRes.json().catch(() => null)) as { uid?: unknown; username?: unknown } | null;
+    const uid = sanitizeText(data?.uid, 128);
+    const username = sanitizeText(data?.username, 64);
+    if (!uid || !username) {
+      res.status(502).json({ error: 'Invalid response from Pi Network API' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ uid, username });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      res.status(504).json({ error: 'Pi Network API timeout' });
+      return;
+    }
+    res.status(502).json({ error: 'Unable to reach Pi Network API' });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
+/**
  * POST /api/auth/session
  * Creates a signed session token after Pi login (or graceful demo session).
  */

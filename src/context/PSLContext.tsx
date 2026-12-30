@@ -51,7 +51,14 @@ import { computeCreditLimit, evaluateOraclePrice } from '../services/intelligenc
 import { generateDemoApiKeyString } from '../services/protocolService';
 import { syncScamReportToMizan, verifyPioneerWithMizan } from '../services/mizanService';
 import {
-  authenticateWithPi,
+  PI_BROWSER_REQUIRED_MESSAGE,
+  authenticatePi,
+  clearStoredPiIdentity,
+  loadStoredPiIdentity,
+  saveStoredPiIdentity,
+  verifyPiAccessToken,
+} from '../lib/pi';
+import {
   createPiPaymentFlow,
   fetchBackendHealth,
   initPiSdk,
@@ -777,7 +784,10 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
 
   // V3 Pi SDK & Session state (sessionToken kept strictly in memory, never localStorage)
   const [backendHealth, setBackendHealth] = useState<BackendHealth>(DEFAULT_HEALTH);
-  const [piUser, setPiUser] = useState<PiAuthUser | null>(null);
+  const [piUser, setPiUser] = useState<PiAuthUser | null>(() => {
+    const stored = loadStoredPiIdentity();
+    return stored ? { uid: stored.uid, username: stored.username, source: 'pi-sdk' } : null;
+  });
   const [isAuthenticatingPi, setIsAuthenticatingPi] = useState(false);
   const [, setSessionToken] = useState<string | null>(null);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
@@ -1109,38 +1119,52 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
     if (isAuthenticatingPi) return false;
     setIsAuthenticatingPi(true);
     try {
-      const res = await authenticateWithPi();
-      if (res.ok) {
-        setPiUser(res.user);
-        if (res.token) setSessionToken(res.token);
-        setSessionExpiresAt(res.expiresAt ?? Date.now() + 2 * 60 * 60 * 1000);
-        // Map Pi username into the current Pioneer profile & Passport
-        const mappedHandle = sanitizeHandle(res.user.username) || currentPioneer.handle;
-        setState((prev) => ({
-          ...prev,
-          onboardingDone: true,
-          pioneers: prev.pioneers.map((p) =>
-            p.id === CURRENT_USER_ID && res.user.source === 'pi-sdk'
-              ? { ...p, handle: mappedHandle, name: res.user.username }
-              : p
-          ),
-        }));
-        appendAuditLog({
-          actor: mappedHandle,
-          actionType: 'auth',
-          action: `Authenticated via ${res.user.source === 'pi-sdk' ? 'Pi Network SDK' : 'Demo Profile'}`,
-        });
-        pushToast(
-          tr(
-            langRef.current,
-            res.user.source === 'pi-sdk' ? 'Terhubung ke Pi Network' : 'Masuk Mode Demo',
-            res.user.source === 'pi-sdk' ? 'Connected to Pi Network' : 'Signed in (Demo Mode)'
-          ),
-          mappedHandle,
-          res.user.source === 'pi-sdk' ? 'emerald' : 'gold'
-        );
-        return true;
-      }
+      const auth = await authenticatePi();
+      const verified = await verifyPiAccessToken(auth.accessToken);
+      // Persist strictly uid & username — never accessToken
+      saveStoredPiIdentity({ uid: verified.uid, username: verified.username });
+      setPiUser({ uid: verified.uid, username: verified.username, source: 'pi-sdk' });
+      const mappedHandle = sanitizeHandle(verified.username) || currentPioneer.handle;
+      setState((prev) => ({
+        ...prev,
+        onboardingDone: true,
+        guestMode: false,
+        pioneers: prev.pioneers.map((p) =>
+          p.id === CURRENT_USER_ID
+            ? { ...p, handle: mappedHandle, name: verified.username }
+            : p
+        ),
+      }));
+      appendAuditLog({
+        actor: mappedHandle,
+        actionType: 'auth',
+        action: 'Authenticated via Pi Network SDK (verified by /api/pi-auth)',
+      });
+      pushToast(
+        tr(langRef.current, 'Terhubung ke Pi', 'Connected to Pi'),
+        `@${verified.username.replace(/^@/, '')}`,
+        'emerald'
+      );
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : PI_BROWSER_REQUIRED_MESSAGE;
+      const isMissingPi = message === PI_BROWSER_REQUIRED_MESSAGE;
+      pushToast(
+        isMissingPi
+          ? PI_BROWSER_REQUIRED_MESSAGE
+          : tr(langRef.current, 'Gagal masuk dengan Pi', 'Pi sign-in failed'),
+        isMissingPi
+          ? tr(
+              langRef.current,
+              'Mode Demo lokal tetap aktif dan dapat digunakan penuh.',
+              'Local Demo Mode remains active with all features available.'
+            )
+          : message,
+        isMissingPi ? 'gold' : 'rose'
+      );
       return false;
     } finally {
       setIsAuthenticatingPi(false);
@@ -1148,11 +1172,17 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
   }, [appendAuditLog, currentPioneer.handle, isAuthenticatingPi, pushToast]);
 
   const logoutPi = useCallback(() => {
+    clearStoredPiIdentity();
     setPiUser(null);
     setSessionToken(null);
     setSessionExpiresAt(null);
-    pushToast(tr(langRef.current, 'Sesi Pi diputus', 'Pi session disconnected'), undefined, 'violet');
-  }, [pushToast]);
+    appendAuditLog({
+      actor: currentPioneer.handle,
+      actionType: 'auth',
+      action: 'Logged out of Pi Network identity',
+    });
+    pushToast(tr(langRef.current, 'Keluar dari akun Pi', 'Signed out of Pi account'), undefined, 'violet');
+  }, [appendAuditLog, currentPioneer.handle, pushToast]);
 
   const verifyWithMizan = useCallback(
     async (handle: string): Promise<MizanVerificationResult> => {

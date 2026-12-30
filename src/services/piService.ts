@@ -1,3 +1,9 @@
+import {
+  authenticatePi,
+  initPiSdkOnce,
+  isPiSdkAvailable,
+  verifyPiAccessToken,
+} from '../lib/pi';
 import { BackendHealth, PiAuthUser } from '../types';
 
 /**
@@ -5,44 +11,12 @@ import { BackendHealth, PiAuthUser } from '../types';
  * Never reads or embeds private API keys in frontend code.
  */
 
-interface PiPaymentCallbacks {
-  onReadyForServerApproval: (paymentId: string) => void;
-  onReadyForServerCompletion: (paymentId: string, txid: string) => void;
-  onCancel: (paymentId: string) => void;
-  onError: (error: Error, payment?: unknown) => void;
-}
-
-interface PiSDKGlobal {
-  init: (config: { version: string; sandbox?: boolean }) => void;
-  authenticate: (
-    scopes: string[],
-    onIncompletePaymentFound: (payment: unknown) => void
-  ) => Promise<{ accessToken: string; user: { uid: string; username: string } }>;
-  createPayment: (
-    data: { amount: number; memo: string; metadata: Record<string, unknown> },
-    callbacks: PiPaymentCallbacks
-  ) => void;
-}
-
-declare global {
-  interface Window {
-    Pi?: PiSDKGlobal;
-  }
-}
-
 export function isPiBrowser(): boolean {
-  if (typeof window === 'undefined') return false;
-  return Boolean(window.Pi && typeof window.Pi.authenticate === 'function');
+  return isPiSdkAvailable();
 }
 
 export function initPiSdk(): boolean {
-  if (!isPiBrowser()) return false;
-  try {
-    window.Pi?.init({ version: '2.0', sandbox: false });
-    return true;
-  } catch {
-    return false;
-  }
+  return initPiSdkOnce();
 }
 
 export async function fetchBackendHealth(): Promise<BackendHealth> {
@@ -72,18 +46,17 @@ export async function authenticateWithPi(): Promise<{
   token?: string;
   expiresAt?: number;
 }> {
-  // Real Pi Browser SDK flow
+  // Real Pi Browser SDK flow (verified via /api/pi-auth)
   if (isPiBrowser() && initPiSdk()) {
     try {
-      const auth = await window.Pi!.authenticate(['username', 'payments'], () => {
-        // Incomplete payment callback intentionally handled safely
-      });
+      const auth = await authenticatePi();
+      const verified = await verifyPiAccessToken(auth.accessToken);
       const sessionRes = await fetch('/api/auth/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          uid: auth.user.uid,
-          username: auth.user.username,
+          uid: verified.uid,
+          username: verified.username,
           accessToken: auth.accessToken,
         }),
       });
@@ -97,9 +70,8 @@ export async function authenticateWithPi(): Promise<{
         ok: true,
         mode: sessionData.mode === 'real' ? 'real' : 'demo',
         user: {
-          uid: auth.user.uid,
-          username: auth.user.username,
-          accessToken: auth.accessToken,
+          uid: verified.uid,
+          username: verified.username,
           source: 'pi-sdk',
         },
         token: sessionData.token,

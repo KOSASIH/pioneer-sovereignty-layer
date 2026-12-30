@@ -19,6 +19,8 @@ import {
   LifeBuoy,
   LineChart,
   Lock,
+  LogIn,
+  LogOut,
   MapPin,
   Megaphone,
   Menu,
@@ -115,6 +117,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     isPiBrowserEnv,
     isAuthenticatingPi,
     loginWithPi,
+    logoutPi,
     userRole,
     switchRole,
     setHelpModalOpen,
@@ -129,6 +132,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isPiConnected = Boolean(piUser && piUser.source === 'pi-sdk');
+  const displayPiHandle = piUser ? `@${piUser.username.replace(/^@/, '')}` : '';
   const roleLabel = (r: UserRole) =>
     r === 'shop_owner'
       ? tr(language, 'Pemilik Warung', 'Shop Owner')
@@ -466,9 +470,51 @@ export function Layout({ children }: { children: React.ReactNode }) {
               PSL V7
             </span>
             <span className="font-mono-tabular text-[10px] text-slate-500">
-              {appMode === 'real' ? 'PI LIVE' : 'DEMO'}
+              {isPiConnected ? 'PI LIVE' : 'DEMO'}
             </span>
           </div>
+
+          {/* Pi Authentication Control — Top of Sidebar */}
+          <div className="border-b border-slate-800/70 p-3">
+            {isPiConnected ? (
+              <div className="space-y-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Terhubung ke Pi
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-mono-tabular text-xs font-semibold text-white">
+                    {displayPiHandle}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={logoutPi}
+                    title={tr(language, 'Keluar dari akun Pi', 'Sign out of Pi')}
+                    aria-label={tr(language, 'Keluar', 'Logout')}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-900/70 px-2 py-1 text-[10px] font-medium text-slate-300 transition-colors hover:border-rose-500/50 hover:text-rose-200"
+                  >
+                    <LogOut className="h-3 w-3" />
+                    {tr(language, 'Keluar', 'Logout')}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void loginWithPi()}
+                disabled={isAuthenticatingPi}
+                className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-amber-400/45 bg-gradient-to-r from-violet-600/85 to-amber-500/75 px-3 text-xs font-semibold text-white shadow-[0_0_20px_-8px_rgba(251,191,36,0.65)] transition hover:brightness-110 disabled:opacity-60"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                {isAuthenticatingPi
+                  ? tr(language, 'Menghubungkan...', 'Connecting...')
+                  : 'Masuk dengan Pi'}
+              </button>
+            )}
+          </div>
+
           <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
             {GROUPS.map((group) => {
               const items = NAV_ITEMS.filter((n) => n.group === group);
@@ -599,6 +645,45 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   >
                     <X className="h-4 w-4" />
                   </button>
+                </div>
+
+                {/* Pi Authentication Control — Top of Mobile Drawer */}
+                <div className="mb-4">
+                  {isPiConnected ? (
+                    <div className="space-y-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                        Terhubung ke Pi
+                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-mono-tabular text-xs font-semibold text-white">
+                          {displayPiHandle}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={logoutPi}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-900/70 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-rose-500/50 hover:text-rose-200"
+                        >
+                          <LogOut className="h-3 w-3" />
+                          {tr(language, 'Keluar', 'Logout')}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void loginWithPi();
+                      }}
+                      disabled={isAuthenticatingPi}
+                      className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-amber-400/45 bg-gradient-to-r from-violet-600/85 to-amber-500/75 px-3 text-xs font-semibold text-white disabled:opacity-60"
+                    >
+                      <LogIn className="h-4 w-4" />
+                      {isAuthenticatingPi
+                        ? tr(language, 'Menghubungkan...', 'Connecting...')
+                        : 'Masuk dengan Pi'}
+                    </button>
+                  )}
                 </div>
 
                 {/* Mobile 4-language switcher */}
