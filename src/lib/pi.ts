@@ -2,6 +2,7 @@
  * Real Pi Network SDK client helper.
  * - Initializes window.Pi once with sandbox auto-detected from hostname.
  * - Never persists accessToken in localStorage (stores only uid & username).
+ * - Handles User-to-App payments via /api/pi-payment (server holds PI_API_KEY).
  */
 
 export const PI_BROWSER_REQUIRED_MESSAGE = 'Buka PSL di Pi Browser untuk masuk dengan Pi.';
@@ -22,6 +23,30 @@ export interface PiPaymentCallbacks {
   onReadyForServerCompletion: (paymentId: string, txid: string) => void;
   onCancel: (paymentId: string) => void;
   onError: (error: Error, payment?: unknown) => void;
+}
+
+export type PiPaymentStep =
+  | 'idle'
+  | 'creating'
+  | 'created'
+  | 'approved'
+  | 'completed'
+  | 'cancelled'
+  | 'error';
+
+export interface PiPaymentStatusUpdate {
+  step: PiPaymentStep;
+  paymentId?: string;
+  txid?: string;
+  error?: string;
+}
+
+export interface PiPaymentResult {
+  ok: boolean;
+  step: PiPaymentStep;
+  paymentId?: string;
+  txid?: string;
+  error?: string;
 }
 
 export interface PiSDKGlobal {
@@ -67,8 +92,62 @@ export function initPiSdkOnce(): boolean {
   }
 }
 
+async function postPiPaymentAction(
+  payload: { action: 'approve' | 'complete'; paymentId: string; txid?: string }
+): Promise<{ ok: boolean; status: number; data?: unknown; error?: string }> {
+  const res = await fetch('/api/pi-payment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: unknown;
+    data?: unknown;
+  };
+  if (!res.ok) {
+    const errMsg =
+      typeof data.error === 'string' && data.error
+        ? data.error
+        : payload.action === 'approve'
+        ? 'Persetujuan pembayaran oleh server gagal.'
+        : 'Penyelesaian pembayaran oleh server gagal.';
+    return { ok: false, status: res.status, error: errMsg };
+  }
+  return { ok: true, status: res.status, data: data.data };
+}
+
+/**
+ * Handles incomplete payments found during Pi.authenticate by posting to the
+ * completion endpoint so stuck transactions can be finalized safely.
+ */
+export async function handleIncompletePaymentFound(payment: unknown): Promise<void> {
+  if (!payment || typeof payment !== 'object') return;
+  const record = payment as {
+    identifier?: unknown;
+    transaction?: { txid?: unknown } | null;
+  };
+  const paymentId = typeof record.identifier === 'string' ? record.identifier.trim() : '';
+  const txid =
+    record.transaction && typeof record.transaction.txid === 'string'
+      ? record.transaction.txid.trim()
+      : '';
+  if (!paymentId) return;
+  try {
+    await postPiPaymentAction({
+      action: 'complete',
+      paymentId,
+      ...(txid ? { txid } : {}),
+    });
+  } catch {
+    // Do not interrupt login if cleanup request fails offline
+  }
+}
+
 export async function authenticatePi(
-  onIncompletePaymentFound: (payment: unknown) => void = () => undefined
+  onIncompletePaymentFound: (payment: unknown) => void = (payment) => {
+    void handleIncompletePaymentFound(payment);
+  }
 ): Promise<PiSdkAuthResult> {
   if (!isPiSdkAvailable()) {
     throw new Error(PI_BROWSER_REQUIRED_MESSAGE);
@@ -90,6 +169,113 @@ export async function authenticatePi(
     accessToken,
     user: { uid, username },
   };
+}
+
+export function createPiPayment(
+  amount: number,
+  memo: string,
+  metadata: Record<string, unknown> = {},
+  onStatus?: (status: PiPaymentStatusUpdate) => void
+): Promise<PiPaymentResult> {
+  if (!isPiSdkAvailable() || typeof window.Pi?.createPayment !== 'function') {
+    const error = 'Buka PSL di Pi Browser untuk melakukan pembayaran Pi.';
+    onStatus?.({ step: 'error', error });
+    return Promise.resolve({ ok: false, step: 'error', error });
+  }
+  if (!initPiSdkOnce()) {
+    const error = 'SDK Pi belum siap. Muat ulang halaman di Pi Browser.';
+    onStatus?.({ step: 'error', error });
+    return Promise.resolve({ ok: false, step: 'error', error });
+  }
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+    const error = 'Nominal pembayaran Pi tidak valid.';
+    onStatus?.({ step: 'error', error });
+    return Promise.resolve({ ok: false, step: 'error', error });
+  }
+
+  onStatus?.({ step: 'creating' });
+
+  return new Promise<PiPaymentResult>((resolve) => {
+    let settled = false;
+    let lastPaymentId: string | undefined;
+    let lastTxid: string | undefined;
+
+    const finish = (result: PiPaymentResult) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    try {
+      window.Pi!.createPayment(
+        { amount, memo, metadata },
+        {
+          onReadyForServerApproval: (paymentId) => {
+            lastPaymentId = paymentId;
+            onStatus?.({ step: 'created', paymentId });
+            void postPiPaymentAction({ action: 'approve', paymentId })
+              .then((res) => {
+                if (res.ok) {
+                  onStatus?.({ step: 'approved', paymentId });
+                } else {
+                  const error = res.error || 'Server gagal menyetujui pembayaran Pi.';
+                  onStatus?.({ step: 'error', paymentId, error });
+                  finish({ ok: false, step: 'error', paymentId, error });
+                }
+              })
+              .catch(() => {
+                const error = 'Tidak dapat menghubungi server untuk persetujuan pembayaran.';
+                onStatus?.({ step: 'error', paymentId, error });
+                finish({ ok: false, step: 'error', paymentId, error });
+              });
+          },
+          onReadyForServerCompletion: (paymentId, txid) => {
+            lastPaymentId = paymentId;
+            lastTxid = txid;
+            void postPiPaymentAction({ action: 'complete', paymentId, txid })
+              .then((res) => {
+                if (res.ok) {
+                  onStatus?.({ step: 'completed', paymentId, txid });
+                  finish({ ok: true, step: 'completed', paymentId, txid });
+                } else {
+                  const error = res.error || 'Server gagal menyelesaikan pembayaran di blockchain.';
+                  onStatus?.({ step: 'error', paymentId, txid, error });
+                  finish({ ok: false, step: 'error', paymentId, txid, error });
+                }
+              })
+              .catch(() => {
+                const error = 'Tidak dapat menghubungi server untuk menyelesaikan pembayaran.';
+                onStatus?.({ step: 'error', paymentId, txid, error });
+                finish({ ok: false, step: 'error', paymentId, txid, error });
+              });
+          },
+          onCancel: (paymentId) => {
+            lastPaymentId = paymentId || lastPaymentId;
+            const error = 'Pembayaran dibatalkan oleh pengguna.';
+            onStatus?.({ step: 'cancelled', paymentId: lastPaymentId, txid: lastTxid, error });
+            finish({ ok: false, step: 'cancelled', paymentId: lastPaymentId, txid: lastTxid, error });
+          },
+          onError: (err, payment) => {
+            const pObj = payment && typeof payment === 'object' ? (payment as { identifier?: unknown }) : null;
+            const pId = typeof pObj?.identifier === 'string' ? pObj.identifier : lastPaymentId;
+            const error =
+              err instanceof Error && err.message
+                ? `Terjadi kesalahan pembayaran Pi: ${err.message}`
+                : 'Terjadi kesalahan saat memproses pembayaran Pi.';
+            onStatus?.({ step: 'error', paymentId: pId, txid: lastTxid, error });
+            finish({ ok: false, step: 'error', paymentId: pId, txid: lastTxid, error });
+          },
+        }
+      );
+    } catch (err) {
+      const error =
+        err instanceof Error && err.message
+          ? `Gagal memulai pembayaran Pi: ${err.message}`
+          : 'Gagal memulai pembayaran Pi.';
+      onStatus?.({ step: 'error', error });
+      finish({ ok: false, step: 'error', error });
+    }
+  });
 }
 
 export async function verifyPiAccessToken(accessToken: string): Promise<PiSdkUser> {

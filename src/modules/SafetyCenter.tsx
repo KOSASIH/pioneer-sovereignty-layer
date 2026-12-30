@@ -4,7 +4,9 @@ import {
   BellRing,
   CheckCircle2,
   ClipboardCheck,
+  Coins,
   LifeBuoy,
+  Loader2,
   Search,
   Shield,
   ShieldAlert,
@@ -18,6 +20,7 @@ import React, { useMemo, useState } from 'react';
 import { usePSL } from '../context/PSLContext';
 import { SAFETY_GOLDEN_RULES } from '../data/v7SeedData';
 import { SCAM_CATEGORY_LABELS, tr } from '../i18n/translations';
+import { PiPaymentStatusUpdate, createPiPayment } from '../lib/pi';
 import { ScamCategory } from '../types';
 
 type SafetyVerdict = 'Aman' | 'Hati-hati' | 'Berbahaya';
@@ -47,7 +50,19 @@ export function SafetyCenter() {
     nearestHub,
     language,
     pushToast,
+    piUser,
   } = usePSL();
+
+  const isPiConnected = Boolean(piUser && piUser.source === 'pi-sdk');
+
+  // Test-Pi User-to-App payment test state
+  const [piPayRunning, setPiPayRunning] = useState(false);
+  const [piPayState, setPiPayState] = useState<PiPaymentStatusUpdate>({ step: 'idle' });
+  const [piPayReached, setPiPayReached] = useState({
+    created: false,
+    approved: false,
+    completed: false,
+  });
 
   // Check Before You Send
   const [checkInput, setCheckInput] = useState('');
@@ -186,6 +201,53 @@ export function SafetyCenter() {
     () => familyMembers.reduce((sum, m) => sum + m.alertsCount, 0),
     [familyMembers]
   );
+
+  const handleTestPiPayment = async () => {
+    if (piPayRunning || !isPiConnected) return;
+    setPiPayRunning(true);
+    setPiPayState({ step: 'creating' });
+    setPiPayReached({ created: false, approved: false, completed: false });
+
+    try {
+      const result = await createPiPayment(
+        0.01,
+        'Uji Pembayaran Pi Testnet PSL V7',
+        { source: 'psl-v7-safety-center', purpose: 'testnet-smoke-test' },
+        (update) => {
+          setPiPayState(update);
+          if (update.step === 'created') {
+            setPiPayReached((prev) => ({ ...prev, created: true }));
+          } else if (update.step === 'approved') {
+            setPiPayReached((prev) => ({ ...prev, created: true, approved: true }));
+          } else if (update.step === 'completed') {
+            setPiPayReached({ created: true, approved: true, completed: true });
+          }
+        }
+      );
+
+      if (result.ok) {
+        pushToast(
+          tr(language, 'Uji pembayaran Test-Pi selesai', 'Test-Pi payment completed'),
+          result.txid ? `TXID: ${result.txid.slice(0, 12)}...` : undefined,
+          'emerald'
+        );
+      } else if (result.step === 'cancelled') {
+        pushToast(
+          tr(language, 'Pembayaran dibatalkan', 'Payment cancelled'),
+          result.error,
+          'gold'
+        );
+      } else if (result.error) {
+        pushToast(
+          tr(language, 'Uji pembayaran gagal', 'Payment test failed'),
+          result.error,
+          'rose'
+        );
+      }
+    } finally {
+      setPiPayRunning(false);
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -464,6 +526,113 @@ export function SafetyCenter() {
             ))
           )}
         </div>
+      </section>
+
+      {/* Pi Testnet User-to-App Payment Test Card */}
+      <section className="psl-panel-cyan rounded-2xl border border-amber-400/35 p-6 sm:p-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2.5">
+              <Coins className="h-5 w-5 text-amber-300" />
+              <h2 className="font-display text-2xl font-bold text-white">
+                Uji Pembayaran Pi (Testnet)
+              </h2>
+            </div>
+            <p className="text-sm font-medium text-amber-200/95">
+              Test-Pi tidak bernilai uang. Ini uji jalur pembayaran resmi Pi.
+            </p>
+          </div>
+          {isPiConnected && (
+            <button
+              type="button"
+              onClick={() => void handleTestPiPayment()}
+              disabled={piPayRunning}
+              className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {piPayRunning ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Coins className="h-4 w-4" />
+              )}
+              <span>{piPayRunning ? 'Memproses...' : 'Bayar 0.01 Test-Pi'}</span>
+            </button>
+          )}
+        </div>
+
+        {!isPiConnected && (
+          <div className="mt-4 rounded-xl border border-slate-700 bg-[#050914]/80 p-4 text-sm text-slate-300">
+            {tr(
+              language,
+              'Tombol pembayaran hanya muncul saat Anda terhubung ke Pi. Klik "Masuk dengan Pi" di menu sidebar (dalam Pi Browser) untuk menguji jalur pembayaran resmi.',
+              'The payment button only appears when signed in with Pi. Click "Masuk dengan Pi" in the sidebar (inside Pi Browser) to test the official payment flow.'
+            )}
+          </div>
+        )}
+
+        {/* Live 3-Step Payment Tracker */}
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          {[
+            { key: 'created', label: 'Dibuat', done: piPayReached.created, active: piPayState.step === 'creating' },
+            { key: 'approved', label: 'Disetujui server', done: piPayReached.approved, active: piPayState.step === 'created' },
+            { key: 'completed', label: 'Selesai di blockchain', done: piPayReached.completed, active: piPayState.step === 'approved' },
+          ].map((s, idx) => (
+            <div
+              key={s.key}
+              className={`flex items-center gap-3 rounded-xl border p-3.5 text-sm transition ${
+                s.done
+                  ? 'border-emerald-400/55 bg-emerald-500/15 text-emerald-100'
+                  : s.active
+                  ? 'border-cyan-400/55 bg-cyan-500/15 text-cyan-100'
+                  : 'border-white/10 bg-[#050914]/70 text-slate-400'
+              }`}
+            >
+              {s.done ? (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" />
+              ) : s.active ? (
+                <Loader2 className="h-5 w-5 shrink-0 animate-spin text-cyan-300" />
+              ) : (
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-600 font-mono-tabular text-[11px]">
+                  {idx + 1}
+                </span>
+              )}
+              <span className="font-semibold">{s.label}</span>
+            </div>
+          ))}
+        </div>
+
+        {(piPayState.paymentId || piPayState.txid) && (
+          <div className="mt-4 grid gap-2 rounded-xl border border-white/10 bg-[#050914]/85 p-4 font-mono-tabular text-xs sm:grid-cols-2">
+            <div>
+              <span className="text-slate-400">paymentId:</span>{' '}
+              <span className="break-all text-cyan-200">{piPayState.paymentId ?? '-'}</span>
+            </div>
+            <div>
+              <span className="text-slate-400">txid:</span>{' '}
+              <span className="break-all text-emerald-200">{piPayState.txid ?? '-'}</span>
+            </div>
+          </div>
+        )}
+
+        {piPayState.step === 'completed' && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/15 p-3.5 text-sm font-medium text-emerald-100">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
+            <span>Pembayaran 0.01 Test-Pi berhasil diselesaikan di blockchain Testnet.</span>
+          </div>
+        )}
+
+        {(piPayState.step === 'cancelled' || piPayState.step === 'error') && piPayState.error && (
+          <div
+            role="alert"
+            className={`mt-4 flex items-start gap-2.5 rounded-xl border p-3.5 text-sm ${
+              piPayState.step === 'cancelled'
+                ? 'border-amber-400/50 bg-amber-500/15 text-amber-100'
+                : 'border-rose-400/55 bg-rose-500/15 text-rose-100'
+            }`}
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{piPayState.error}</span>
+          </div>
+        )}
       </section>
 
       {/* Calm Panic Flow Modal */}

@@ -148,6 +148,98 @@ router.post('/pi-auth', async (req: Request, res: Response) => {
 });
 
 /**
+ * POST /api/pi-payment
+ * Actions: "approve" and "complete" for Pi Network User-to-App payments.
+ * Mirrors Vercel serverless api/pi-payment.js. PI_API_KEY never leaves server.
+ */
+router.post('/pi-payment', async (req: Request, res: Response) => {
+  const idPattern = /^[a-zA-Z0-9_-]{3,160}$/;
+  const action = req.body?.action;
+  const paymentId = typeof req.body?.paymentId === 'string' ? req.body.paymentId.trim() : '';
+  const txid = typeof req.body?.txid === 'string' ? req.body.txid.trim() : '';
+
+  if (action !== 'approve' && action !== 'complete') {
+    res.status(400).json({ error: 'Aksi harus "approve" atau "complete".' });
+    return;
+  }
+  if (!idPattern.test(paymentId)) {
+    res.status(400).json({ error: 'paymentId tidak valid.' });
+    return;
+  }
+  if (action === 'complete' && !idPattern.test(txid)) {
+    res.status(400).json({ error: 'txid wajib diisi dan valid untuk penyelesaian pembayaran.' });
+    return;
+  }
+
+  const apiKey = process.env.PI_API_KEY?.trim();
+  if (!apiKey) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(503).json({
+      ok: false,
+      error: 'PI_API_KEY belum dikonfigurasi di server.',
+    });
+    return;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const piRes = await fetch(
+      `https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/${action}`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Key ${apiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: action === 'complete' ? JSON.stringify({ txid }) : undefined,
+        signal: controller.signal,
+      }
+    );
+    const data = await piRes.json().catch(() => null);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!piRes.ok) {
+      res.status(piRes.status).json({
+        ok: false,
+        status: piRes.status,
+        action,
+        paymentId,
+        error:
+          action === 'approve'
+            ? `Pi API menolak persetujuan (HTTP ${piRes.status}).`
+            : `Pi API menolak penyelesaian (HTTP ${piRes.status}).`,
+        data,
+      });
+      return;
+    }
+    res.status(piRes.status).json({
+      ok: true,
+      status: piRes.status,
+      action,
+      paymentId,
+      ...(txid ? { txid } : {}),
+      data,
+    });
+  } catch (err) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (err instanceof Error && err.name === 'AbortError') {
+      res.status(504).json({
+        ok: false,
+        error: 'Koneksi ke server Pi Network melebihi batas waktu.',
+      });
+      return;
+    }
+    res.status(502).json({
+      ok: false,
+      error: 'Tidak dapat terhubung ke server Pi Network.',
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
+/**
  * POST /api/auth/session
  * Creates a signed session token after Pi login (or graceful demo session).
  */
