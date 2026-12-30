@@ -159,3 +159,58 @@ body {
     animation: none;
   }
 }
+
+/* V4: Accessibility & Low-End Phone Modes */
+:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+html.psl-large-text {
+  font-size: 112.5%;
+}
+
+html.psl-high-contrast body {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+html.psl-high-contrast .psl-panel,
+html.psl-high-contrast .psl-panel-violet,
+html.psl-high-contrast .psl-panel-gold,
+html.psl-high-contrast .psl-panel-cyan {
+  background: #060911 !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.psl-reduce-motion *,
+html.psl-data-saver .psl-ticker-track,
+html.psl-data-saver .psl-shimmer {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+html.psl-data-saver .psl-panel,
+html.psl-data-saver .psl-panel-violet,
+html.psl-data-saver .psl-panel-gold,
+html.psl-data-saver .psl-panel-cyan {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* V4: Emergency / Disaster Resilience Mode */
+html.psl-emergency body,
+html.psl-emergency .psl-nebula-bg {
+  background: #0b0305 !important;
+}
+
+html.psl-emergency .psl-panel-violet,
+html.psl-emergency .psl-panel-cyan {
+  border-color: rgba(244, 63, 94, 0.5) !important;
+  background: linear-gradient(155deg, rgba(45, 8, 16, 0.9), rgba(14, 5, 8, 0.92)) !important;
+}
+

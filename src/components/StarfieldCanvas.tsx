@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { usePSL } from '../context/PSLContext';
 
 interface Star {
   x: number;
@@ -11,15 +12,19 @@ interface Star {
 }
 
 export function StarfieldCanvas() {
+  const { accessibility } = usePSL();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    if (accessibility.dataSaver) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReduced =
+      accessibility.reduceMotion ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let rafId = 0;
     let stars: Star[] = [];
 
@@ -67,7 +72,11 @@ export function StarfieldCanvas() {
       window.removeEventListener('resize', resize);
       window.cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [accessibility.dataSaver, accessibility.reduceMotion]);
+
+  if (accessibility.dataSaver) {
+    return null;
+  }
 
   return (
     <canvas

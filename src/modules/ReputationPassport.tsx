@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { TrustGauge } from '../components/TrustGauge';
 import { usePSL } from '../context/PSLContext';
 import { PASSPORT_STAMPS } from '../data/seedData';
-import { TX_STATUS_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, pickTxStatusLabel, tr } from '../i18n/translations';
 
 function PassportVisualQR({ seed }: { seed: string }) {
   const size = 11;
@@ -71,7 +71,7 @@ export function ReputationPassport() {
             {tr(language, 'KEPERCAYAAN MANUSIA LINTAS KOTA', 'PORTABLE HUMAN TRUST')}
           </p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-wide text-slate-50">
-            {UI_COPY.passportQuote[language]}
+            {pickCopy('passportQuote', language)}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -91,7 +91,7 @@ export function ReputationPassport() {
             className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
           >
             <Share2 className="h-3.5 w-3.5" />
-            {UI_COPY.sharePassport[language]}
+            {pickCopy('sharePassport', language)}
           </button>
         </div>
       </div>
@@ -172,7 +172,7 @@ export function ReputationPassport() {
                 <div>
                   <p className="font-mono-tabular text-[11px] text-violet-300">
                     {pt.date} · {pt.type}
-                    {pt.status ? ` · ${TX_STATUS_LABELS[pt.status]?.[language] ?? pt.status}` : ''}
+                    {pt.status ? ` · ${pickTxStatusLabel(pt.status, language)}` : ''}
                   </p>
                   <p className="mt-0.5 text-sm text-slate-200">
                     {language === 'id' ? pt.titleId : pt.titleEn}

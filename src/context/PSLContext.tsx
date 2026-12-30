@@ -17,6 +17,14 @@ import {
   SIMULATED_LIVE_EVENTS,
 } from '../data/seedData';
 import { tr } from '../i18n/translations';
+import {
+  INITIAL_AMBASSADOR_INVITES,
+  INITIAL_FEDERATION_HUBS,
+  INITIAL_GOVERNANCE_PROPOSALS,
+  INITIAL_GUARDIAN_CASES,
+  INITIAL_GUARDIANS,
+  INITIAL_ONBOARDED_SHOPS,
+} from '../data/v4SeedData';
 import { syncScamReportToMizan, verifyPioneerWithMizan } from '../services/mizanService';
 import {
   authenticateWithPi,
@@ -28,16 +36,26 @@ import {
 } from '../services/piService';
 import {
   MAX_SINGLE_PAYMENT_PI,
+  buildPaymentUri,
   sanitizeAmount,
   sanitizeHandle,
   sanitizeText,
 } from '../services/sanitize';
 import {
+  AccessibilitySettings,
   ActivityEvent,
+  AmbassadorInvite,
+  AmbassadorLevel,
   AppMode,
   AuditActionType,
   AuditLogEntry,
   BackendHealth,
+  FederationHub,
+  FederationLevel,
+  GovernanceProposal,
+  GuardianCase,
+  GuardianCaseStatus,
+  GuardianProfile,
   HealthHistoryPoint,
   Language,
   MeshNode,
@@ -45,13 +63,16 @@ import {
   MizanVerificationResult,
   ModuleId,
   NeedItem,
+  OnboardedShop,
   PassportTimelineEvent,
   PiAuthUser,
   Pioneer,
+  ProposalCategory,
   ScamCategory,
   ScamReport,
   ShopCreditEntry,
   ShopProduct,
+  ShopProductDraft,
   ShopSalePoint,
   SkillBooking,
   SkillListing,
@@ -105,6 +126,40 @@ function recalcPioneer(p: Pioneer): Pioneer {
   return { ...p, trustScore: b.total };
 }
 
+export function computeHubLevel(hub: FederationHub): FederationLevel {
+  if (hub.status === 'Genesis') return 'Genesis';
+  const score =
+    hub.activeShops * 2 +
+    hub.needsFulfilled * 1.2 +
+    (hub.avgTrust / 1000) * 60 +
+    hub.offlineSyncs * 0.15;
+  if (score >= 420) return 'Citadel';
+  if (score >= 220) return 'Cluster';
+  if (score >= 80) return 'Village';
+  return 'Seed';
+}
+
+export function computeAmbassadorLevel(
+  verifiedInvites: number,
+  shopsOnboarded: number
+): AmbassadorLevel {
+  const points = verifiedInvites + shopsOnboarded * 2;
+  if (points >= 12) return 'Sovereign Ambassador';
+  if (points >= 7) return 'Lighthouse';
+  if (points >= 3) return 'Torch';
+  return 'Spark';
+}
+
+/**
+ * Transparent trust-weighted voting power:
+ * base 1 vote + up to 3 bonus votes from MIZAN Trust Score (capped at 4 to prevent whale dominance).
+ */
+export function computeVoteWeight(trustScore: number): { base: number; trustBonus: number; total: number } {
+  const base = 1;
+  const trustBonus = Math.min(3, Math.floor(Math.max(0, trustScore) / 250));
+  return { base, trustBonus, total: base + trustBonus };
+}
+
 interface PersistedState {
   language: Language;
   userRole: UserRole;
@@ -128,7 +183,24 @@ interface PersistedState {
   healthHistory: HealthHistoryPoint[];
   auditLogs: AuditLogEntry[];
   mizanVerifications: Record<string, MizanVerificationResult>;
+  // V4 Movement state
+  federationHubs: FederationHub[];
+  onboardedShops: OnboardedShop[];
+  ambassadorInvites: AmbassadorInvite[];
+  proposals: GovernanceProposal[];
+  guardians: GuardianProfile[];
+  guardianCases: GuardianCase[];
+  emergencyMode: boolean;
+  emergencyHubName: string;
+  accessibility: AccessibilitySettings;
 }
+
+const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
+  largeText: false,
+  highContrast: false,
+  reduceMotion: false,
+  dataSaver: false,
+};
 
 const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
   {
@@ -136,7 +208,7 @@ const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
     timestamp: '2026-12-29 08:15',
     actor: '@deden.luragung',
     actionType: 'auth',
-    action: 'Initialized PSL V3 session in Demo Mode',
+    action: 'Initialized PSL V4 session in Demo Mode',
     mode: 'demo',
     syncStatus: 'synced',
   },
@@ -165,7 +237,7 @@ const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
 
 function createInitialState(): PersistedState {
   return {
-    language: 'id', // Default Indonesian per V2/V3 spec
+    language: 'id',
     userRole: 'pioneer',
     onboardingDone: false,
     walletBalance: 248.75,
@@ -187,6 +259,15 @@ function createInitialState(): PersistedState {
     healthHistory: INITIAL_HEALTH_HISTORY,
     auditLogs: INITIAL_AUDIT_LOGS,
     mizanVerifications: {},
+    federationHubs: INITIAL_FEDERATION_HUBS,
+    onboardedShops: INITIAL_ONBOARDED_SHOPS,
+    ambassadorInvites: INITIAL_AMBASSADOR_INVITES,
+    proposals: INITIAL_GOVERNANCE_PROPOSALS,
+    guardians: INITIAL_GUARDIANS,
+    guardianCases: INITIAL_GUARDIAN_CASES,
+    emergencyMode: false,
+    emergencyHubName: 'Luragung',
+    accessibility: DEFAULT_ACCESSIBILITY,
   };
 }
 
@@ -203,6 +284,31 @@ function loadInitialState(): PersistedState {
       onboardingDone: Boolean(parsed.onboardingDone),
       auditLogs: Array.isArray(parsed.auditLogs) && parsed.auditLogs.length > 0 ? parsed.auditLogs : defaults.auditLogs,
       mizanVerifications: parsed.mizanVerifications ?? {},
+      federationHubs:
+        Array.isArray(parsed.federationHubs) && parsed.federationHubs.length > 0
+          ? parsed.federationHubs
+          : defaults.federationHubs,
+      onboardedShops:
+        Array.isArray(parsed.onboardedShops) && parsed.onboardedShops.length > 0
+          ? parsed.onboardedShops
+          : defaults.onboardedShops,
+      ambassadorInvites:
+        Array.isArray(parsed.ambassadorInvites)
+          ? parsed.ambassadorInvites
+          : defaults.ambassadorInvites,
+      proposals:
+        Array.isArray(parsed.proposals) && parsed.proposals.length > 0
+          ? parsed.proposals
+          : defaults.proposals,
+      guardians:
+        Array.isArray(parsed.guardians) && parsed.guardians.length > 0
+          ? parsed.guardians
+          : defaults.guardians,
+      guardianCases:
+        Array.isArray(parsed.guardianCases) ? parsed.guardianCases : defaults.guardianCases,
+      emergencyMode: Boolean(parsed.emergencyMode),
+      emergencyHubName: parsed.emergencyHubName ?? 'Luragung',
+      accessibility: { ...DEFAULT_ACCESSIBILITY, ...(parsed.accessibility ?? {}) },
       scamReports: (parsed.scamReports ?? defaults.scamReports).map((r) => ({
         ...r,
         vaultSyncStatus: r.vaultSyncStatus ?? 'synced',
@@ -288,6 +394,49 @@ interface PSLContextValue extends PersistedState {
   selectedPioneerId: string;
   setSelectedPioneerId: (id: string) => void;
   resetDemoData: () => void;
+  // V4 Movement actions & modals
+  settingsModalOpen: boolean;
+  setSettingsModalOpen: (open: boolean) => void;
+  updateAccessibility: (patch: Partial<AccessibilitySettings>) => void;
+  toggleEmergencyMode: (hubName?: string) => void;
+  triggerEmergencyTreasuryProposal: () => void;
+  seedHub: (input: {
+    name: string;
+    region: string;
+    country: string;
+    guardianName: string;
+    guardianHandle: string;
+    firstGoal: string;
+  }) => FederationHub;
+  onboardShop: (input: {
+    name: string;
+    category: string;
+    location: string;
+    ownerUsername: string;
+    openingHours: string;
+    acceptsPi: boolean;
+    products: ShopProductDraft[];
+  }) => OnboardedShop;
+  createAmbassadorInvite: (name: string, handle: string, hub: string) => AmbassadorInvite;
+  verifyAmbassadorInvite: (inviteId: string, kind: 'verified_trade' | 'verified_need') => void;
+  createProposal: (input: {
+    title: string;
+    category: ProposalCategory;
+    description: string;
+  }) => GovernanceProposal;
+  voteOnProposal: (proposalId: string, support: 'for' | 'against') => void;
+  addProposalComment: (proposalId: string, text: string) => void;
+  guardianPrefill: { targetHandle?: string; txRef?: string } | null;
+  setGuardianPrefill: (val: { targetHandle?: string; txRef?: string } | null) => void;
+  openGuardianHelpFor: (targetHandle?: string, txRef?: string) => void;
+  submitGuardianCase: (input: {
+    issueType: GuardianCase['issueType'];
+    description: string;
+    targetHandle?: string;
+    txRef?: string;
+    assignedGuardianId?: string;
+  }) => GuardianCase;
+  updateGuardianCaseStatus: (caseId: string, status: GuardianCaseStatus, note?: string) => void;
 }
 
 const PSLContext = createContext<PSLContextValue | null>(null);
@@ -322,6 +471,8 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
   const [selectedPioneerId, setSelectedPioneerId] = useState(CURRENT_USER_ID);
   const [prefillScamHandle, setPrefillScamHandle] = useState('');
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [guardianPrefill, setGuardianPrefill] = useState<{ targetHandle?: string; txRef?: string } | null>(null);
 
   // V3 Pi SDK & Session state (sessionToken kept strictly in memory, never localStorage)
   const [backendHealth, setBackendHealth] = useState<BackendHealth>(DEFAULT_HEALTH);
@@ -1818,6 +1969,534 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
     );
   }, [pushToast]);
 
+  // Apply accessibility & emergency mode classes to <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('psl-large-text', state.accessibility.largeText);
+    root.classList.toggle('psl-high-contrast', state.accessibility.highContrast);
+    root.classList.toggle('psl-reduce-motion', state.accessibility.reduceMotion);
+    root.classList.toggle('psl-data-saver', state.accessibility.dataSaver);
+    root.classList.toggle('psl-emergency', state.emergencyMode);
+  }, [state.accessibility, state.emergencyMode]);
+
+  // ---------- V4 ACTIONS ----------
+
+  const updateAccessibility = useCallback((patch: Partial<AccessibilitySettings>) => {
+    setState((prev) => ({
+      ...prev,
+      accessibility: { ...prev.accessibility, ...patch },
+    }));
+  }, []);
+
+  const toggleEmergencyMode = useCallback(
+    (hubName?: string) => {
+      setState((prev) => {
+        const nextOn = !prev.emergencyMode;
+        const targetHub = hubName ? sanitizeText(hubName, 40) : prev.emergencyHubName;
+        // Inject emergency water/food/medicine aid request on activation if none flagged urgent medical
+        const hasEmergencyBannerNeed = prev.needs.some((n) => n.id.startsWith('n-emerg-'));
+        const emergencyNeeds: NeedItem[] =
+          nextOn && !hasEmergencyBannerNeed
+            ? [
+                {
+                  id: `n-emerg-${Date.now()}`,
+                  title: `Emergency clean water & medical kit dispatch (${targetHub})`,
+                  titleId: `Distribusi darurat air bersih & obat (${targetHub})`,
+                  category: 'Water',
+                  requesterName: `Posko ${targetHub}`,
+                  requesterHandle: '@posko.darurat',
+                  location: targetHub,
+                  coordinates: { x: 64, y: 56 },
+                  urgency: 'High',
+                  rewardPi: 12,
+                  quantity: '20 paket',
+                  status: 'Open',
+                  createdAt: 'Darurat',
+                  details: 'Prioritas darurat saat jaringan bank & internet terputus.',
+                },
+              ]
+            : [];
+        return {
+          ...prev,
+          emergencyMode: nextOn,
+          emergencyHubName: targetHub,
+          meshOnline: nextOn ? false : true,
+          needs: [...emergencyNeeds, ...prev.needs],
+        };
+      });
+      const willEnable = !state.emergencyMode;
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'emergency',
+        action: willEnable
+          ? `Activated Emergency Resilience Mode for ${hubName ?? state.emergencyHubName}`
+          : 'Exited Emergency Resilience Mode — returned to normal operations',
+      });
+      pushToast(
+        willEnable
+          ? tr(langRef.current, 'Mode Darurat Aktif', 'Emergency Mode Activated')
+          : tr(langRef.current, 'Kembali ke Mode Normal', 'Returned to Normal Mode'),
+        willEnable
+          ? tr(
+              langRef.current,
+              'Saat sistem lain mati, gotong royong tetap hidup.',
+              'When other systems fail, mutual aid stays alive.'
+            )
+          : tr(langRef.current, 'Semua tampilan kembali normal.', 'All displays restored to normal.'),
+        willEnable ? 'rose' : 'emerald'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast, state.emergencyHubName, state.emergencyMode]
+  );
+
+  const seedHub = useCallback(
+    (input: {
+      name: string;
+      region: string;
+      country: string;
+      guardianName: string;
+      guardianHandle: string;
+      firstGoal: string;
+    }): FederationHub => {
+      const cleanName = sanitizeText(input.name, 40) || 'New Village Hub';
+      const cleanRegion = sanitizeText(input.region, 40) || 'Local Region';
+      const cleanCountry = sanitizeText(input.country, 40) || 'Indonesia';
+      const cleanGName = sanitizeText(input.guardianName, 48) || currentPioneer.name;
+      const cleanGHandle = sanitizeHandle(input.guardianHandle) || currentPioneer.handle;
+      const cleanGoal = sanitizeText(input.firstGoal, 140) || '10 shops accepting Pi';
+
+      const newHub: FederationHub = {
+        id: `hub-${Date.now()}`,
+        name: cleanName,
+        region: cleanRegion,
+        country: cleanCountry,
+        x: Math.round(18 + Math.random() * 64),
+        y: Math.round(24 + Math.random() * 52),
+        pioneers: 1,
+        activeShops: 0,
+        avgTrust: currentPioneer.trustScore,
+        treasuryFundedPi: 0,
+        meshNodes: 1,
+        guardianName: cleanGName,
+        guardianHandle: cleanGHandle,
+        status: 'Seeding',
+        needsFulfilled: 0,
+        offlineSyncs: 0,
+        firstGoal: cleanGoal,
+        languages: [state.language.toUpperCase()],
+      };
+
+      setState((prev) => ({
+        ...prev,
+        federationHubs: [newHub, ...prev.federationHubs],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'federation',
+        action: `Seeded new Federation Hub: ${cleanName}, ${cleanCountry} (Guardian ${cleanGHandle})`,
+      });
+      pushPassportEntry({
+        type: 'trust',
+        titleId: `Menginisiasi hub desa baru: ${cleanName}`,
+        titleEn: `Seeded new village hub: ${cleanName}`,
+      });
+      pushActivity({
+        category: 'trust',
+        message: `New Federation hub seeded: ${cleanName}, ${cleanCountry}`,
+        messageId: `Hub Federasi baru diinisiasi: ${cleanName}, ${cleanCountry}`,
+        location: cleanName,
+        isUserAction: true,
+      });
+      pushToast(
+        tr(langRef.current, `Hub ${cleanName} berhasil diinisiasi`, `Hub ${cleanName} seeded`),
+        cleanGoal,
+        'emerald'
+      );
+      return newHub;
+    },
+    [appendAuditLog, currentPioneer.handle, currentPioneer.name, currentPioneer.trustScore, pushActivity, pushPassportEntry, pushToast, state.language]
+  );
+
+  const onboardShop = useCallback(
+    (input: {
+      name: string;
+      category: string;
+      location: string;
+      ownerUsername: string;
+      openingHours: string;
+      acceptsPi: boolean;
+      products: ShopProductDraft[];
+    }): OnboardedShop => {
+      const cleanName = sanitizeText(input.name, 60) || 'Warung Pionir';
+      const handleBase = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
+      const handle = sanitizeHandle(handleBase || `warung.${Date.now().toString().slice(-4)}`);
+      const cleanOwner = sanitizeHandle(input.ownerUsername) || currentPioneer.handle;
+      const cleanLoc = sanitizeText(input.location, 40) || 'Luragung';
+      const cleanProducts = input.products
+        .filter((p) => p.name.trim())
+        .slice(0, 5)
+        .map((p) => ({
+          name: sanitizeText(p.name, 50),
+          pricePi: Math.max(0.1, Number(sanitizeAmount(p.pricePi) || 1)),
+          unit: sanitizeText(p.unit, 20) || 'unit',
+        }));
+      const firstPrice = cleanProducts[0]?.pricePi ?? 2;
+      const firstNote = cleanProducts[0]?.name ?? 'belanja';
+      const qrUri = buildPaymentUri(handle, firstPrice, firstNote);
+
+      const newShop: OnboardedShop = {
+        id: `shop-${Date.now()}`,
+        name: cleanName,
+        handle,
+        category: sanitizeText(input.category, 40) || 'Grocery',
+        location: cleanLoc,
+        ownerUsername: cleanOwner,
+        openingHours: sanitizeText(input.openingHours, 40) || '07:00 - 20:00',
+        acceptsPi: input.acceptsPi,
+        products: cleanProducts,
+        verificationBadge: input.acceptsPi ? 'Registered' : 'Registered',
+        createdAt: new Date().toISOString().slice(0, 10),
+        qrUri,
+      };
+
+      // Also show new shop on Live Needs Map and bump hub shop counter
+      const mapItem: NeedItem = {
+        id: `n-shop-${Date.now()}`,
+        title: `New Pi-accepting shop: ${cleanName} (${cleanLoc})`,
+        titleId: `Warung baru terima Pi: ${cleanName} (${cleanLoc})`,
+        category: 'Service',
+        requesterName: cleanName,
+        requesterHandle: handle,
+        location: cleanLoc,
+        coordinates: { x: 45 + Math.random() * 25, y: 36 + Math.random() * 34 },
+        urgency: 'Normal',
+        rewardPi: firstPrice,
+        quantity: `${cleanProducts.length} produk`,
+        status: 'Open',
+        createdAt: tr(langRef.current, 'Baru terdaftar', 'Just onboarded'),
+        details: `${cleanName} (${newShop.openingHours}) · ${qrUri}`,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        onboardedShops: [newShop, ...prev.onboardedShops],
+        needs: [mapItem, ...prev.needs],
+        federationHubs: prev.federationHubs.map((h) =>
+          h.name.toLowerCase() === cleanLoc.toLowerCase()
+            ? { ...h, activeShops: h.activeShops + 1 }
+            : h
+        ),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'shop',
+        action: `Onboarded shop ${cleanName} (${handle}) in ${cleanLoc} with ${cleanProducts.length} products`,
+      });
+      pushPassportEntry({
+        type: 'commerce',
+        titleId: `Mendaftarkan warung ${cleanName} (${cleanLoc})`,
+        titleEn: `Onboarded shop ${cleanName} (${cleanLoc})`,
+      });
+      pushToast(
+        tr(langRef.current, `${cleanName} resmi terdaftar`, `${cleanName} onboarded`),
+        tr(langRef.current, 'Poster QR & pin peta sudah siap.', 'QR poster & map pin are ready.'),
+        'emerald'
+      );
+      return newShop;
+    },
+    [appendAuditLog, currentPioneer.handle, pushPassportEntry, pushToast]
+  );
+
+  const createAmbassadorInvite = useCallback(
+    (name: string, handle: string, hub: string): AmbassadorInvite => {
+      const cleanName = sanitizeText(name, 48) || 'New Pioneer';
+      const cleanHandle = sanitizeHandle(handle) || `@pionir.${Date.now().toString().slice(-3)}`;
+      const cleanHub = sanitizeText(hub, 40) || 'Luragung';
+      const invite: AmbassadorInvite = {
+        id: `inv-${Date.now()}`,
+        inviteeHandle: cleanHandle,
+        inviteeName: cleanName,
+        hub: cleanHub,
+        invitedAt: new Date().toISOString().slice(0, 10),
+        status: 'pending_first_action',
+      };
+      setState((prev) => ({
+        ...prev,
+        ambassadorInvites: [invite, ...prev.ambassadorInvites],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'ambassador',
+        action: `Invited ${cleanHandle} (${cleanHub}) — awaiting first real transaction/need`,
+      });
+      pushToast(
+        tr(langRef.current, 'Undangan tercatat (menunggu aksi nyata)', 'Invite logged (awaiting real action)'),
+        tr(
+          langRef.current,
+          'Kredit reputasi aktif setelah undangan menyelesaikan 1 transaksi atau kebutuhan.',
+          'Reputation credit counts after the invitee completes 1 real trade or need.'
+        ),
+        'gold'
+      );
+      return invite;
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
+  const verifyAmbassadorInvite = useCallback(
+    (inviteId: string, kind: 'verified_trade' | 'verified_need') => {
+      setState((prev) => ({
+        ...prev,
+        ambassadorInvites: prev.ambassadorInvites.map((inv) =>
+          inv.id === inviteId ? { ...inv, status: kind } : inv
+        ),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'ambassador',
+        action: `Verified invite ${inviteId} via ${kind === 'verified_trade' ? 'first trade' : 'fulfilled need'} (reputation credit only)`,
+        trustDelta: 4,
+      });
+      pushToast(
+        tr(langRef.current, 'Kredit Duta terverifikasi', 'Ambassador credit verified'),
+        tr(langRef.current, 'Berbasis reputasi saja, bukan janji profit.', 'Reputation-only credit, never promised profit.'),
+        'emerald'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
+  const createProposal = useCallback(
+    (input: { title: string; category: ProposalCategory; description: string }): GovernanceProposal => {
+      const cleanTitle = sanitizeText(input.title, 90) || 'Community Proposal';
+      const cleanDesc = sanitizeText(input.description, 420) || 'Submitted for trust-weighted community vote.';
+      const ends = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const prop: GovernanceProposal = {
+        id: `prop-${Date.now()}`,
+        title: cleanTitle,
+        titleId: cleanTitle,
+        category: input.category,
+        description: cleanDesc,
+        descriptionId: cleanDesc,
+        proposerHandle: currentPioneer.handle,
+        status: 'Voting',
+        createdAt: new Date().toISOString().slice(0, 10),
+        endsAt: ends,
+        votesForWeight: 0,
+        votesAgainstWeight: 0,
+        voterHandles: [],
+        comments: [],
+      };
+      setState((prev) => ({
+        ...prev,
+        proposals: [prop, ...prev.proposals],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'governance',
+        action: `Created governance proposal (${input.category}): ${cleanTitle}`,
+      });
+      pushPassportEntry({
+        type: 'trust',
+        titleId: `Mengajukan proposal tata kelola: ${cleanTitle}`,
+        titleEn: `Created governance proposal: ${cleanTitle}`,
+      });
+      pushToast(
+        tr(langRef.current, 'Proposal dipublikasikan', 'Proposal published'),
+        cleanTitle,
+        'cyan'
+      );
+      return prop;
+    },
+    [appendAuditLog, currentPioneer.handle, pushPassportEntry, pushToast]
+  );
+
+  const triggerEmergencyTreasuryProposal = useCallback(() => {
+    const hub = state.emergencyHubName;
+    createProposal({
+      title: `Emergency Treasury Release — ${hub} Aid`,
+      category: 'Safety',
+      description: `Release 2,500 Pi from Community Treasury for emergency clean water, medicine, rice packs, and solar charging in ${hub} while conventional banking and internet remain disrupted.`,
+    });
+    setActiveModule('governance');
+  }, [createProposal, setActiveModule, state.emergencyHubName]);
+
+  const voteOnProposal = useCallback(
+    (proposalId: string, support: 'for' | 'against') => {
+      const target = state.proposals.find((p) => p.id === proposalId);
+      if (!target || target.status !== 'Voting') return;
+      if (target.voterHandles.includes(currentPioneer.handle)) {
+        pushToast(
+          tr(langRef.current, 'Anda sudah memberi suara', 'Already voted'),
+          tr(langRef.current, 'Satu Pionir hanya satu suara per proposal.', 'One vote per Pioneer per proposal.'),
+          'gold'
+        );
+        return;
+      }
+      const weight = computeVoteWeight(currentPioneer.trustScore).total;
+      setState((prev) => ({
+        ...prev,
+        proposals: prev.proposals.map((p) =>
+          p.id === proposalId
+            ? {
+                ...p,
+                votesForWeight: support === 'for' ? p.votesForWeight + weight : p.votesForWeight,
+                votesAgainstWeight:
+                  support === 'against' ? p.votesAgainstWeight + weight : p.votesAgainstWeight,
+                voterHandles: [...p.voterHandles, currentPioneer.handle],
+                userVote: support,
+              }
+            : p
+        ),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'governance',
+        action: `Voted ${support.toUpperCase()} (weight ${weight}) on "${target.title}"`,
+      });
+      pushPassportEntry({
+        type: 'trust',
+        titleId: `Memilih ${support === 'for' ? 'SETUJU' : 'TOLAK'} (${weight} bobot) pada "${target.titleId}"`,
+        titleEn: `Voted ${support.toUpperCase()} (weight ${weight}) on "${target.title}"`,
+      });
+      pushToast(
+        tr(langRef.current, `Suara tercatat (+${weight} bobot)`, `Vote recorded (+${weight} weight)`),
+        target.title,
+        support === 'for' ? 'emerald' : 'gold'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, currentPioneer.trustScore, pushPassportEntry, pushToast, state.proposals]
+  );
+
+  const addProposalComment = useCallback(
+    (proposalId: string, text: string) => {
+      const clean = sanitizeText(text, 280);
+      if (!clean) return;
+      setState((prev) => ({
+        ...prev,
+        proposals: prev.proposals.map((p) =>
+          p.id === proposalId
+            ? {
+                ...p,
+                comments: [
+                  ...p.comments,
+                  {
+                    id: `cm-${Date.now()}`,
+                    authorHandle: currentPioneer.handle,
+                    authorName: currentPioneer.name,
+                    text: clean,
+                    createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                  },
+                ],
+              }
+            : p
+        ),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'governance',
+        action: `Commented on proposal ${proposalId}`,
+      });
+    },
+    [appendAuditLog, currentPioneer.handle, currentPioneer.name]
+  );
+
+  const openGuardianHelpFor = useCallback(
+    (targetHandle?: string, txRef?: string) => {
+      setGuardianPrefill({
+        targetHandle: targetHandle ? sanitizeHandle(targetHandle) : undefined,
+        txRef: txRef ? sanitizeText(txRef, 48) : undefined,
+      });
+      setActiveModule('guardians');
+    },
+    [setActiveModule]
+  );
+
+  const submitGuardianCase = useCallback(
+    (input: {
+      issueType: GuardianCase['issueType'];
+      description: string;
+      targetHandle?: string;
+      txRef?: string;
+      assignedGuardianId?: string;
+    }): GuardianCase => {
+      const guardian =
+        state.guardians.find((g) => g.id === input.assignedGuardianId) ?? state.guardians[0];
+      const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      const newCase: GuardianCase = {
+        id: `case-${Date.now()}`,
+        requesterHandle: currentPioneer.handle,
+        targetHandle: input.targetHandle ? sanitizeHandle(input.targetHandle) : undefined,
+        txRef: input.txRef ? sanitizeText(input.txRef, 48) : undefined,
+        issueType: input.issueType,
+        description: sanitizeText(input.description, 420),
+        assignedGuardianId: guardian.id,
+        status: 'Open',
+        createdAt: now,
+        timeline: [{ time: now, note: `Case opened & assigned to ${guardian.name}` }],
+      };
+      setState((prev) => ({
+        ...prev,
+        guardianCases: [newCase, ...prev.guardianCases],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'guardian',
+        action: `Opened Guardian Help case (${input.issueType}) assigned to ${guardian.handle}`,
+      });
+      pushToast(
+        tr(langRef.current, 'Permintaan bantuan Guardian terkirim', 'Guardian help request submitted'),
+        `${guardian.name} · ${input.issueType}`,
+        'cyan'
+      );
+      return newCase;
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast, state.guardians]
+  );
+
+  const updateGuardianCaseStatus = useCallback(
+    (caseId: string, status: GuardianCaseStatus, note?: string) => {
+      const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      const cleanNote =
+        sanitizeText(note ?? '', 180) ||
+        tr(
+          langRef.current,
+          `Status diperbarui menjadi ${status} oleh Guardian.`,
+          `Status updated to ${status} by Guardian.`
+        );
+      setState((prev) => ({
+        ...prev,
+        guardianCases: prev.guardianCases.map((c) =>
+          c.id === caseId
+            ? {
+                ...c,
+                status,
+                timeline: [...c.timeline, { time: now, note: cleanNote }],
+              }
+            : c
+        ),
+        guardians: prev.guardians.map((g) => {
+          const target = prev.guardianCases.find((c) => c.id === caseId);
+          if (status === 'Resolved' && target && target.assignedGuardianId === g.id) {
+            return { ...g, casesHandled: g.casesHandled + 1 };
+          }
+          return g;
+        }),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'guardian',
+        action: `Guardian case ${caseId} updated to ${status}`,
+      });
+      pushToast(
+        tr(langRef.current, `Kasus Guardian: ${status}`, `Guardian case: ${status}`),
+        cleanNote,
+        status === 'Resolved' ? 'emerald' : 'cyan'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
   return (
     <PSLContext.Provider
       value={{
@@ -1886,6 +2565,23 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
         selectedPioneerId,
         setSelectedPioneerId,
         resetDemoData,
+        settingsModalOpen,
+        setSettingsModalOpen,
+        updateAccessibility,
+        toggleEmergencyMode,
+        triggerEmergencyTreasuryProposal,
+        seedHub,
+        onboardShop,
+        createAmbassadorInvite,
+        verifyAmbassadorInvite,
+        createProposal,
+        voteOnProposal,
+        addProposalComment,
+        guardianPrefill,
+        setGuardianPrefill,
+        openGuardianHelpFor,
+        submitGuardianCase,
+        updateGuardianCaseStatus,
       }}
     >
       {children}

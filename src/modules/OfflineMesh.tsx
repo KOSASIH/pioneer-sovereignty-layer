@@ -1,7 +1,7 @@
 import { RefreshCw, Send, Wifi, WifiOff } from 'lucide-react';
 import React, { useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { TX_STATUS_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, pickTxStatusLabel, tr } from '../i18n/translations';
 
 export function OfflineMesh() {
   const {
@@ -15,6 +15,7 @@ export function OfflineMesh() {
     isSyncingQueue,
     queuedCount,
     language,
+    emergencyMode,
   } = usePSL();
 
   const [fromNode, setFromNode] = useState(meshNodes[1].label);
@@ -73,7 +74,7 @@ export function OfflineMesh() {
             }`}
           >
             {meshOnline ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
-            {meshOnline ? UI_COPY.internetOnline[language] : UI_COPY.internetOffline[language]}
+            {meshOnline ? pickCopy('internetOnline', language) : pickCopy('internetOffline', language)}
           </button>
 
           <button
@@ -82,7 +83,7 @@ export function OfflineMesh() {
             className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-60 whitespace-nowrap"
           >
             <RefreshCw className={`h-4 w-4 ${isSyncingQueue ? 'animate-spin' : ''}`} />
-            {isSyncingQueue ? UI_COPY.syncing[language] : `${UI_COPY.syncQueue[language]} (${queuedCount})`}
+            {isSyncingQueue ? pickCopy('syncing', language) : `${pickCopy('syncQueue', language)} (${queuedCount})`}
           </button>
         </div>
       </div>
@@ -135,13 +136,14 @@ export function OfflineMesh() {
               })}
 
               {meshNodes.map((node) => {
-                const color =
-                  node.type === 'Hub'
-                    ? '#A78BFA'
-                    : node.queuedCount > 0 || !meshOnline
-                    ? '#FBBF24'
-                    : '#22D3EE';
-                const pulseDur = meshOnline ? '2.8s' : '1.15s';
+                const color = emergencyMode
+                  ? '#FB7185'
+                  : node.type === 'Hub'
+                  ? '#A78BFA'
+                  : node.queuedCount > 0 || !meshOnline
+                  ? '#FBBF24'
+                  : '#22D3EE';
+                const pulseDur = emergencyMode ? '0.95s' : meshOnline ? '2.8s' : '1.15s';
 
                 return (
                   <g key={node.id} transform={`translate(${node.x}, ${node.y})`}>
@@ -229,7 +231,7 @@ export function OfflineMesh() {
               </div>
               <div className="text-right font-mono-tabular">
                 <p className="text-amber-300">{tx.amountPi.toFixed(2)} Pi</p>
-                <p className="text-xs text-amber-400">{TX_STATUS_LABELS[tx.status][language]}</p>
+                <p className="text-xs text-amber-400">{pickTxStatusLabel(tx.status, language)}</p>
               </div>
             </div>
           ))}
@@ -244,7 +246,7 @@ export function OfflineMesh() {
               <div className="text-right font-mono-tabular">
                 <p className="text-amber-300">{tx.amountPi.toFixed(2)} Pi</p>
                 <p className={`text-xs ${tx.status === 'settled' ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {TX_STATUS_LABELS[tx.status][language]}
+                  {pickTxStatusLabel(tx.status, language)}
                 </p>
               </div>
             </div>

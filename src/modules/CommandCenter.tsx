@@ -24,7 +24,7 @@ import { AnimatedCounter } from '../components/AnimatedCounter';
 import { SovereignGlobe } from '../components/SovereignGlobe';
 import { usePSL } from '../context/PSLContext';
 import { GLOBE_CITIES } from '../data/seedData';
-import { UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, tr } from '../i18n/translations';
 import { GlobeCity, ModuleId } from '../types';
 
 export function CommandCenter() {
@@ -40,6 +40,8 @@ export function CommandCenter() {
     civilizationHealthIndex,
     healthHistory,
     openShareModal,
+    accessibility,
+    federationHubs,
   } = usePSL();
   const [selectedCity, setSelectedCity] = useState<GlobeCity>(GLOBE_CITIES[0]);
 
@@ -48,7 +50,7 @@ export function CommandCenter() {
   const avgTrust = Math.round(
     pioneers.reduce((sum, p) => sum + p.trustScore, 0) / Math.max(1, pioneers.length)
   );
-  const villagesConnected = 42;
+  const villagesConnected = 34 + federationHubs.length;
 
   const chartData = healthHistory.map((pt, idx) =>
     idx === healthHistory.length - 1 ? { ...pt, index: civilizationHealthIndex } : pt
@@ -74,6 +76,24 @@ export function CommandCenter() {
       icon: Landmark,
     },
     {
+      id: 'federation',
+      title: tr(language, 'Federasi Desa', 'Village Federation', 'Pederasyon ng Nayon', 'Haɗin Gwiwar Ƙauyuka'),
+      subtitle: `${federationHubs.length} ${tr(language, 'hub terhubung', 'connected hubs')}`,
+      icon: Globe2,
+    },
+    {
+      id: 'impact',
+      title: tr(language, 'Bukti Dampak', 'Impact Proof', 'Patunay ng Epekto', 'Tabbacin Tasiri'),
+      subtitle: tr(language, 'Statistik publik siap bagikan', 'Public shareable proof'),
+      icon: Activity,
+    },
+    {
+      id: 'kit',
+      title: tr(language, 'Kit Gerakan', 'Movement Kit', 'Kit ng Kilusan', 'Kayan Tafiya'),
+      subtitle: tr(language, 'Kartu & naskah 60 detik', 'Cards & 60s script'),
+      icon: Share2,
+    },
+    {
       id: 'mesh',
       title: tr(language, 'Jaringan Mesh', 'Offline Mesh'),
       subtitle: tr(language, 'Transaksi tanpa internet', 'Trade without internet'),
@@ -91,10 +111,10 @@ export function CommandCenter() {
               PIONEER SOVEREIGNTY LAYER · MIZAN VAULT
             </p>
             <h1 className="font-display text-3xl leading-[1.12] font-semibold tracking-wide text-slate-50 sm:text-5xl [text-wrap:balance]">
-              {UI_COPY.manifestoHeroTitle[language]}
+              {pickCopy('manifestoHeroTitle', language)}
             </h1>
             <p className="max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              {UI_COPY.manifestoHeroSub[language]}
+              {pickCopy('manifestoHeroSub', language)}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -110,7 +130,7 @@ export function CommandCenter() {
                 className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 text-sm font-medium text-amber-200 transition-colors hover:bg-amber-500/20"
               >
                 <Share2 className="h-4 w-4" />
-                {UI_COPY.shareStats[language]}
+                {pickCopy('shareStats', language)}
               </button>
             </div>
 
@@ -139,11 +159,25 @@ export function CommandCenter() {
           </div>
 
           <div className="lg:col-span-6">
-            <SovereignGlobe
-              selectedCityId={selectedCity.id}
-              onSelectCity={(city) => setSelectedCity(city)}
-              pulseCity={activeCityPulse}
-            />
+            {accessibility.dataSaver ? (
+              <div className="flex aspect-square max-h-[340px] w-full flex-col items-center justify-center rounded-2xl border border-cyan-500/30 bg-[#060a16] p-6 text-center mx-auto">
+                <div className="flex h-36 w-36 items-center justify-center rounded-full border-2 border-violet-400/50 bg-[radial-gradient(circle_at_35%_35%,rgba(139,92,246,0.35),rgba(6,182,212,0.12)_55%,rgba(4,6,12,0.95))]">
+                  <Globe2 className="h-16 w-16 text-cyan-300" />
+                </div>
+                <p className="mt-4 font-display text-sm font-bold tracking-wider text-white">
+                  {selectedCity.name} · {selectedCity.country}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  {tr(language, 'Mode Hemat Data Aktif — Visual Statis Ringan', 'Data Saver Active — Static Lightweight Visual')}
+                </p>
+              </div>
+            ) : (
+              <SovereignGlobe
+                selectedCityId={selectedCity.id}
+                onSelectCity={(city) => setSelectedCity(city)}
+                pulseCity={activeCityPulse}
+              />
+            )}
             <div className="mt-2 flex flex-wrap justify-center gap-2">
               {GLOBE_CITIES.map((city) => {
                 const active = city.id === selectedCity.id;
@@ -240,7 +274,7 @@ export function CommandCenter() {
           <div className="space-y-2 lg:col-span-4">
             <div className="flex items-center gap-2 text-xs font-mono-tabular text-cyan-300">
               <Activity className="h-4 w-4" />
-              {UI_COPY.civHealth[language].toUpperCase()}
+              {pickCopy('civHealth', language).toUpperCase()}
             </div>
             <p className="text-4xl font-semibold text-slate-50">
               <AnimatedCounter value={civilizationHealthIndex} />
@@ -277,7 +311,7 @@ export function CommandCenter() {
                 <Area
                   type="monotone"
                   dataKey="index"
-                  name={UI_COPY.civHealth[language]}
+                  name={pickCopy('civHealth', language)}
                   stroke="#22D3EE"
                   strokeWidth={2.2}
                   fill="url(#healthGrad)"
@@ -315,7 +349,7 @@ export function CommandCenter() {
                   </p>
                   <p className="mt-0.5 text-xs font-mono-tabular text-slate-500">
                     {evt.isUserAction ? (
-                      <span className="text-amber-300">{UI_COPY.yourAction[language]} · </span>
+                      <span className="text-amber-300">{pickCopy('yourAction', language)} · </span>
                     ) : null}
                     {evt.location} · {evt.category} · {evt.timestamp}
                   </p>
@@ -336,7 +370,7 @@ export function CommandCenter() {
               {tr(language, 'MANIFESTO KEDAULATAN', 'SOVEREIGN MANIFESTO')}
             </p>
             <h2 className="mt-2 font-display text-2xl font-semibold text-slate-50">
-              {UI_COPY.manifestoHeroTitle[language]}
+              {pickCopy('manifestoHeroTitle', language)}
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-slate-300">
               {tr(

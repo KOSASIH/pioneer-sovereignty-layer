@@ -7,6 +7,7 @@ import {
   Copy,
   Handshake,
   Landmark,
+  LifeBuoy,
   QrCode,
   ShieldAlert,
   ShoppingBag,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { TX_STATUS_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, pickTxStatusLabel, tr } from '../i18n/translations';
 import {
   LARGE_PAYMENT_CONFIRM_THRESHOLD_PI,
   MAX_SINGLE_PAYMENT_PI,
@@ -82,6 +83,7 @@ export function WalletModal() {
     inFlightPayment,
     sessionExpiresAt,
     appMode,
+    openGuardianHelpFor,
   } = usePSL();
 
   const [tab, setTab] = useState<'send' | 'receive' | 'history'>('send');
@@ -232,7 +234,7 @@ export function WalletModal() {
               <div className="flex items-center gap-2.5">
                 <Wallet className="h-4 w-4 text-amber-400" />
                 <h2 className="font-display text-base font-semibold tracking-wide text-slate-100">
-                  {UI_COPY.walletTitle[language]}
+                  {pickCopy('walletTitle', language)}
                 </h2>
               </div>
               <button
@@ -250,7 +252,7 @@ export function WalletModal() {
             {/* Balance readout */}
             <div className="border-b border-slate-800/80 bg-gradient-to-br from-amber-500/10 via-transparent to-violet-500/10 px-5 py-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-slate-400">{UI_COPY.balance[language]}</p>
+                <p className="text-xs text-slate-400">{pickCopy('balance', language)}</p>
                 <span className={`font-mono-tabular text-[10px] ${appMode === 'real' ? 'text-emerald-400' : 'text-amber-300'}`}>
                   {appMode === 'real' ? 'PI CONNECTED' : 'DEMO MODE'}
                 </span>
@@ -306,10 +308,10 @@ export function WalletModal() {
                     }`}
                   >
                     {key === 'send'
-                      ? UI_COPY.sendPi[language]
+                      ? pickCopy('sendPi', language)
                       : key === 'receive'
-                      ? UI_COPY.receivePi[language]
-                      : UI_COPY.history[language]}
+                      ? pickCopy('receivePi', language)
+                      : pickCopy('history', language)}
                   </button>
                 ))}
               </div>
@@ -469,14 +471,14 @@ export function WalletModal() {
                       disabled={inFlightPayment}
                       className="min-h-[42px] flex-1 rounded-lg border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
                     >
-                      {UI_COPY.cancel[language]}
+                      {pickCopy('cancel', language)}
                     </button>
                     <button
                       onClick={handleConfirmedSend}
                       disabled={inFlightPayment}
                       className="min-h-[42px] flex-1 rounded-lg bg-emerald-600 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
                     >
-                      {inFlightPayment ? tr(language, 'Memproses...', 'Processing...') : UI_COPY.confirm[language]}
+                      {inFlightPayment ? tr(language, 'Memproses...', 'Processing...') : pickCopy('confirm', language)}
                     </button>
                   </div>
                 </div>
@@ -574,8 +576,20 @@ export function WalletModal() {
                                 : 'text-cyan-300'
                             }`}
                           >
-                            {TX_STATUS_LABELS[tx.status]?.[language] ?? tx.status}
+                            {pickTxStatusLabel(tx.status, language)}
                           </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWalletModalOpen(false);
+                              openGuardianHelpFor(tx.counterparty, tx.id);
+                            }}
+                            aria-label={tr(language, 'Minta bantuan Guardian untuk transaksi ini', 'Request Guardian help for this transaction')}
+                            className="mt-1 inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-medium text-cyan-200 hover:bg-cyan-500/20"
+                          >
+                            <LifeBuoy className="h-2.5 w-2.5" />
+                            <span>Help</span>
+                          </button>
                         </div>
                       </div>
                     );

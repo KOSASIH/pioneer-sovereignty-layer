@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarClock, Clock, ShieldCheck, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { TX_STATUS_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, pickTxStatusLabel, tr } from '../i18n/translations';
 import { SkillListing } from '../types';
 
 export function TimeSkillBank() {
@@ -165,7 +165,7 @@ export function TimeSkillBank() {
                 <div className="text-right font-mono-tabular">
                   <p className="font-medium text-amber-300">{b.totalPi.toFixed(2)} Pi</p>
                   <p className={`text-[11px] ${b.status === 'settled' ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {TX_STATUS_LABELS[b.status]?.[language] ?? b.status}
+                    {pickTxStatusLabel(b.status, language)}
                   </p>
                 </div>
               </div>
@@ -250,13 +250,13 @@ export function TimeSkillBank() {
                   onClick={() => setSelectedSkill(null)}
                   className="min-h-[42px] flex-1 rounded-lg border border-slate-700 text-xs text-slate-300"
                 >
-                  {UI_COPY.cancel[language]}
+                  {pickCopy('cancel', language)}
                 </button>
                 <button
                   type="submit"
                   className="min-h-[42px] flex-1 rounded-lg bg-violet-600 text-xs font-medium text-white hover:bg-violet-500"
                 >
-                  {UI_COPY.confirm[language]}
+                  {pickCopy('confirm', language)}
                 </button>
               </div>
             </motion.form>

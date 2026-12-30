@@ -1,4 +1,4 @@
-export type Language = 'id' | 'en';
+export type Language = 'id' | 'en' | 'tl' | 'ha';
 
 export type UserRole = 'pioneer' | 'shop_owner' | 'guardian';
 
@@ -7,13 +7,20 @@ export type AppMode = 'demo' | 'real';
 export type ModuleId =
   | 'command'
   | 'vault'
+  | 'passport'
+  | 'federation'
   | 'gotong-royong'
   | 'shop-ai'
-  | 'treasury'
-  | 'mesh'
-  | 'sovereignty'
+  | 'shop-kit'
   | 'skills'
-  | 'passport'
+  | 'treasury'
+  | 'sovereignty'
+  | 'mesh'
+  | 'ambassador'
+  | 'governance'
+  | 'guardians'
+  | 'impact'
+  | 'kit'
   | 'admin';
 
 export type ScamCategory =
@@ -78,7 +85,7 @@ export interface NeedItem {
   id: string;
   title: string;
   titleId: string;
-  category: 'Food' | 'Transport' | 'Service' | 'Energy' | 'Medical' | 'Tools';
+  category: 'Food' | 'Water' | 'Transport' | 'Service' | 'Energy' | 'Medical' | 'Tools';
   requesterName: string;
   requesterHandle: string;
   location: string;
@@ -292,6 +299,11 @@ export type AuditActionType =
   | 'scam'
   | 'auth'
   | 'mesh'
+  | 'federation'
+  | 'governance'
+  | 'ambassador'
+  | 'guardian'
+  | 'emergency'
   | 'admin';
 
 export interface AuditLogEntry {
@@ -336,3 +348,131 @@ export interface MizanVerificationResult {
   mode: AppMode;
 }
 
+// ---------- V4: THE MOVEMENT UPDATE TYPES ----------
+
+export type HubStatus = 'Genesis' | 'Active' | 'Seeding' | 'Dormant';
+export type FederationLevel = 'Seed' | 'Village' | 'Cluster' | 'Citadel' | 'Genesis';
+
+export interface FederationHub {
+  id: string;
+  name: string;
+  region: string;
+  country: string;
+  x: number;
+  y: number;
+  pioneers: number;
+  activeShops: number;
+  avgTrust: number;
+  treasuryFundedPi: number;
+  meshNodes: number;
+  guardianName: string;
+  guardianHandle: string;
+  status: HubStatus;
+  needsFulfilled: number;
+  offlineSyncs: number;
+  firstGoal: string;
+  languages: string[];
+}
+
+export type ShopVerificationLevel =
+  | 'Registered'
+  | 'MIZAN Verified'
+  | 'Community Trusted'
+  | 'Sovereign Shop';
+
+export interface ShopProductDraft {
+  name: string;
+  pricePi: number;
+  unit: string;
+}
+
+export interface OnboardedShop {
+  id: string;
+  name: string;
+  handle: string;
+  category: string;
+  location: string;
+  ownerUsername: string;
+  openingHours: string;
+  acceptsPi: boolean;
+  products: ShopProductDraft[];
+  verificationBadge: ShopVerificationLevel;
+  createdAt: string;
+  qrUri: string;
+}
+
+export type AmbassadorLevel = 'Spark' | 'Torch' | 'Lighthouse' | 'Sovereign Ambassador';
+
+export interface AmbassadorInvite {
+  id: string;
+  inviteeHandle: string;
+  inviteeName: string;
+  hub: string;
+  invitedAt: string;
+  status: 'pending_first_action' | 'verified_trade' | 'verified_need';
+  onboardedShop?: boolean;
+}
+
+export type ProposalCategory = 'Treasury' | 'Trust Rules' | 'Hub' | 'Safety';
+export type ProposalStatus = 'Draft' | 'Voting' | 'Passed' | 'Rejected' | 'Executed';
+
+export interface GovernanceComment {
+  id: string;
+  authorHandle: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface GovernanceProposal {
+  id: string;
+  title: string;
+  titleId: string;
+  category: ProposalCategory;
+  description: string;
+  descriptionId: string;
+  proposerHandle: string;
+  status: ProposalStatus;
+  createdAt: string;
+  endsAt: string;
+  votesForWeight: number;
+  votesAgainstWeight: number;
+  voterHandles: string[];
+  userVote?: 'for' | 'against';
+  comments: GovernanceComment[];
+}
+
+export interface GuardianProfile {
+  id: string;
+  name: string;
+  handle: string;
+  hub: string;
+  trustScore: number;
+  casesHandled: number;
+  avgResponseMins: number;
+  languages: string[];
+  specialty: string;
+  online: boolean;
+}
+
+export type GuardianCaseStatus = 'Open' | 'In Review' | 'Resolved';
+
+export interface GuardianCase {
+  id: string;
+  requesterHandle: string;
+  targetHandle?: string;
+  txRef?: string;
+  issueType: 'Scam / Fraud' | 'Payment Dispute' | 'Trust Review' | 'Shop Verification' | 'Emergency Aid';
+  description: string;
+  assignedGuardianId: string;
+  status: GuardianCaseStatus;
+  createdAt: string;
+  timeline: { time: string; note: string }[];
+}
+
+export interface AccessibilitySettings {
+  largeText: boolean;
+  highContrast: boolean;
+  reduceMotion: boolean;
+  dataSaver: boolean;
+}

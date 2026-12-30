@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Copy, Globe2, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import { calculateTrustBreakdown, usePSL } from '../context/PSLContext';
-import { TRUST_LEVEL_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { TRUST_LEVEL_LABELS, pickCopy, pickTrustLabel, tr } from '../i18n/translations';
 
 export function ShareCardModal() {
   const {
@@ -71,7 +71,7 @@ export function ShareCardModal() {
           >
             <div className="flex items-center justify-between">
               <p className="font-mono-tabular text-xs tracking-[0.18em] text-amber-300">
-                {shareModal.mode === 'passport' ? UI_COPY.sharePassport[language] : UI_COPY.shareStats[language]}
+                {shareModal.mode === 'passport' ? pickCopy('sharePassport', language) : pickCopy('shareStats', language)}
               </p>
               <button
                 onClick={closeShareModal}
@@ -97,7 +97,7 @@ export function ShareCardModal() {
                   <div>
                     <h3 className="font-display text-2xl font-semibold text-white">{pioneer.name}</h3>
                     <p className="text-xs font-mono-tabular text-slate-300">
-                      {pioneer.handle} · {TRUST_LEVEL_LABELS[breakdown.levelKey][language]}
+                      {pioneer.handle} · {pickTrustLabel(breakdown.levelKey, language)}
                     </p>
                   </div>
                   <div className="grid grid-cols-3 gap-3 border-t border-slate-700/60 pt-4 text-center">
@@ -119,7 +119,7 @@ export function ShareCardModal() {
                 <div className="mt-5 space-y-4">
                   <div className="flex items-baseline justify-between">
                     <div>
-                      <p className="text-xs text-slate-400">{UI_COPY.civHealth[language]}</p>
+                      <p className="text-xs text-slate-400">{pickCopy('civHealth', language)}</p>
                       <p className="font-mono-tabular text-4xl font-semibold text-amber-300">
                         {civilizationHealthIndex}
                         <span className="text-base font-normal text-slate-400">/100</span>
@@ -161,14 +161,14 @@ export function ShareCardModal() {
                 className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 text-xs font-medium text-white hover:bg-violet-500"
               >
                 {copied === 'id' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                {UI_COPY.copyCaptionId[language]}
+                {pickCopy('copyCaptionId', language)}
               </button>
               <button
                 onClick={() => handleCopy('en')}
                 className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20"
               >
                 {copied === 'en' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                {UI_COPY.copyCaptionEn[language]}
+                {pickCopy('copyCaptionEn', language)}
               </button>
             </div>
           </motion.div>

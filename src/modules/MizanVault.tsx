@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, RefreshCw, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
+import { LifeBuoy, CheckCircle2, RefreshCw, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 import { TrustGauge } from '../components/TrustGauge';
 import { usePSL } from '../context/PSLContext';
-import { SCAM_CATEGORY_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, pickScamLabel, tr } from '../i18n/translations';
 import { sanitizeHandle } from '../services/sanitize';
 import { MizanVerificationResult, ScamCategory } from '../types';
 
@@ -31,6 +31,7 @@ export function MizanVault() {
     mizanVerifications,
     prefillScamHandle,
     setPrefillScamHandle,
+    openGuardianHelpFor,
     pushToast,
   } = usePSL();
 
@@ -331,6 +332,13 @@ export function MizanVault() {
                 <ShieldAlert className="h-4 w-4 text-rose-400" />
                 {tr(language, 'Laporkan Penipuan', 'Report Scam')}
               </button>
+              <button
+                onClick={() => openGuardianHelpFor(activePioneer.handle)}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 text-sm text-amber-200 hover:bg-amber-500/20"
+              >
+                <LifeBuoy className="h-4 w-4 text-amber-300" />
+                {tr(language, 'Minta Bantuan Guardian', 'Request Guardian Help')}
+              </button>
             </div>
             {mizanVerifications[activePioneer.handle.toLowerCase()] && (
               <p className="mt-3 font-mono-tabular text-[11px] text-cyan-300/90">
@@ -413,7 +421,7 @@ export function MizanVault() {
                 {(['janji_hasil_tetap', 'minta_passphrase', 'akun_palsu', 'penipuan_lainnya'] as ScamCategory[]).map(
                   (cat) => (
                     <option key={cat} value={cat}>
-                      {SCAM_CATEGORY_LABELS[cat][language]} ({cat})
+                      {pickScamLabel(cat, language)} ({cat})
                     </option>
                   )
                 )}
@@ -473,7 +481,7 @@ export function MizanVault() {
                         : 'text-emerald-400'
                     }`}
                   >
-                    {report.status} · {SCAM_CATEGORY_LABELS[report.category]?.[language] ?? report.category}
+                    {report.status} · {pickScamLabel(report.category, language)}
                   </p>
                 </div>
                 <p className="mt-1 text-xs text-slate-300">{report.description}</p>
@@ -527,13 +535,13 @@ export function MizanVault() {
                   onClick={() => setConfirmReportOpen(false)}
                   className="min-h-[42px] flex-1 rounded-lg border border-slate-700 text-xs text-slate-300"
                 >
-                  {UI_COPY.cancel[language]}
+                  {pickCopy('cancel', language)}
                 </button>
                 <button
                   onClick={handleConfirmReport}
                   className="min-h-[42px] flex-1 rounded-lg bg-rose-600 text-xs font-medium text-white hover:bg-rose-500"
                 >
-                  {UI_COPY.confirm[language]}
+                  {pickCopy('confirm', language)}
                 </button>
               </div>
             </motion.div>

@@ -1,13 +1,24 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Handshake, Plus, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Handshake, Plus, X } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { WestJavaMap } from '../components/WestJavaMap';
 import { usePSL } from '../context/PSLContext';
 import { tr } from '../i18n/translations';
 import { NeedItem } from '../types';
 
+const EMERGENCY_CATS = new Set<NeedItem['category']>(['Food', 'Water', 'Medical', 'Transport']);
+
 export function GotongRoyongMap() {
-  const { needs, addNeed, offerHelpOnNeed, payNeed, language, highlightTarget } = usePSL();
+  const {
+    needs,
+    addNeed,
+    offerHelpOnNeed,
+    payNeed,
+    language,
+    highlightTarget,
+    emergencyMode,
+    triggerEmergencyTreasuryProposal,
+  } = usePSL();
   const [selectedId, setSelectedId] = useState<string | null>(needs[0]?.id ?? null);
   const [categoryFilter, setCategoryFilter] = useState<'All' | NeedItem['category']>('All');
   const [postOpen, setPostOpen] = useState(false);
@@ -22,10 +33,17 @@ export function GotongRoyongMap() {
   const [details, setDetails] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
-  const filteredNeeds = useMemo(
-    () => needs.filter((n) => categoryFilter === 'All' || n.category === categoryFilter),
-    [needs, categoryFilter]
-  );
+  const filteredNeeds = useMemo(() => {
+    const base = needs.filter((n) => categoryFilter === 'All' || n.category === categoryFilter);
+    if (!emergencyMode) return base;
+    return [...base].sort((a, b) => {
+      const aUrg = EMERGENCY_CATS.has(a.category) ? 1 : 0;
+      const bUrg = EMERGENCY_CATS.has(b.category) ? 1 : 0;
+      if (aUrg !== bUrg) return bUrg - aUrg;
+      if (a.urgency !== b.urgency) return a.urgency === 'High' ? -1 : 1;
+      return 0;
+    });
+  }, [needs, categoryFilter, emergencyMode]);
 
   const activeHighlight =
     highlightTarget?.module === 'gotong-royong' ? highlightTarget.id : null;
@@ -89,9 +107,34 @@ export function GotongRoyongMap() {
         </button>
       </div>
 
+      {emergencyMode && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-400/60 bg-rose-950/60 p-4 text-xs text-rose-100">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+            <div>
+              <strong className="uppercase tracking-wider text-amber-200">
+                {tr(language, 'Prioritas Darurat Aktif:', 'Emergency Priority Active:')}
+              </strong>{' '}
+              {tr(
+                language,
+                'Kebutuhan Pangan, Air, Medis, dan Transportasi dinaikkan ke paling atas.',
+                'Food, Water, Medical, and Transport requests are pinned to the top.'
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={triggerEmergencyTreasuryProposal}
+            className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300"
+          >
+            {tr(language, 'Ajukan Proposal Dana Darurat', 'Release Emergency Treasury Proposal')}
+          </button>
+        </div>
+      )}
+
       {/* Category filter */}
       <div className="flex flex-wrap gap-1.5">
-        {(['All', 'Food', 'Transport', 'Service', 'Energy', 'Medical', 'Tools'] as const).map(
+        {(['All', 'Food', 'Water', 'Transport', 'Service', 'Energy', 'Medical', 'Tools'] as const).map(
           (cat) => (
             <button
               key={cat}
@@ -214,6 +257,7 @@ export function GotongRoyongMap() {
               {filteredNeeds.map((need) => {
                 const isSelected = selectedNeed?.id === need.id;
                 const isHighlighted = activeHighlight === need.id;
+                const isEmergencyItem = emergencyMode && EMERGENCY_CATS.has(need.category);
                 return (
                   <button
                     key={need.id}
@@ -221,6 +265,8 @@ export function GotongRoyongMap() {
                     className={`w-full rounded-xl p-4 text-left transition-all ${
                       isHighlighted
                         ? 'border border-amber-400 bg-amber-500/15 shadow-[0_0_24px_-8px_rgba(251,191,36,0.8)]'
+                        : isEmergencyItem
+                        ? 'border border-rose-400/70 bg-rose-950/45 shadow-[0_0_20px_-10px_rgba(244,63,94,0.85)]'
                         : isSelected
                         ? 'border border-amber-400/50 bg-amber-500/10'
                         : 'border border-slate-800/70 bg-slate-900/40 hover:border-slate-700'
@@ -328,6 +374,7 @@ export function GotongRoyongMap() {
                     className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100"
                   >
                     <option value="Food">Food</option>
+                    <option value="Water">Water</option>
                     <option value="Transport">Transport</option>
                     <option value="Service">Service</option>
                     <option value="Energy">Energy</option>

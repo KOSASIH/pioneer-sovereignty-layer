@@ -1,5 +1,5 @@
 import { calculateTrustBreakdown } from '../context/PSLContext';
-import { TRUST_LEVEL_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, pickTrustLabel, tr } from '../i18n/translations';
 import { Language, Pioneer } from '../types';
 
 interface TrustGaugeProps {
@@ -69,13 +69,13 @@ export function TrustGauge({ pioneer, language, compact = false }: TrustGaugePro
           </div>
         </div>
         <p className="mt-2 font-display text-sm font-semibold tracking-wide" style={{ color }}>
-          {TRUST_LEVEL_LABELS[b.levelKey][language]}
+          {pickTrustLabel(b.levelKey, language)}
         </p>
       </div>
 
       <div className={`space-y-2 ${compact ? '' : 'sm:col-span-7'}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-medium text-slate-400">{UI_COPY.trustEngine[language]}</p>
+          <p className="text-xs font-medium text-slate-400">{pickCopy('trustEngine', language)}</p>
           <span className="font-mono-tabular text-[10px] text-cyan-300/90">
             Source: MIZAN Vault
           </span>

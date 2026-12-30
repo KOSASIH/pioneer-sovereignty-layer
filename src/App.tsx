@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Suspense, lazy, useEffect, useState } from 'react';
+import { AccessibilityModal } from './components/AccessibilityModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { HelpCenterModal } from './components/HelpCenterModal';
 import { Layout } from './components/Layout';
@@ -14,6 +15,9 @@ import { PSLProvider, usePSL } from './context/PSLContext';
 const AdminConsole = lazy(() =>
   import('./modules/AdminConsole').then((m) => ({ default: m.AdminConsole }))
 );
+const AmbassadorHub = lazy(() =>
+  import('./modules/AmbassadorHub').then((m) => ({ default: m.AmbassadorHub }))
+);
 const CommandCenter = lazy(() =>
   import('./modules/CommandCenter').then((m) => ({ default: m.CommandCenter }))
 );
@@ -26,8 +30,20 @@ const FoodEnergySovereignty = lazy(() =>
 const GotongRoyongMap = lazy(() =>
   import('./modules/GotongRoyongMap').then((m) => ({ default: m.GotongRoyongMap }))
 );
+const GovernanceHub = lazy(() =>
+  import('./modules/GovernanceHub').then((m) => ({ default: m.GovernanceHub }))
+);
+const GuardianNetwork = lazy(() =>
+  import('./modules/GuardianNetwork').then((m) => ({ default: m.GuardianNetwork }))
+);
+const ImpactDashboard = lazy(() =>
+  import('./modules/ImpactDashboard').then((m) => ({ default: m.ImpactDashboard }))
+);
 const MizanVault = lazy(() =>
   import('./modules/MizanVault').then((m) => ({ default: m.MizanVault }))
+);
+const MovementKit = lazy(() =>
+  import('./modules/MovementKit').then((m) => ({ default: m.MovementKit }))
 );
 const OfflineMesh = lazy(() =>
   import('./modules/OfflineMesh').then((m) => ({ default: m.OfflineMesh }))
@@ -38,8 +54,14 @@ const ReputationPassport = lazy(() =>
 const ShopAIAgent = lazy(() =>
   import('./modules/ShopAIAgent').then((m) => ({ default: m.ShopAIAgent }))
 );
+const ShopOnboardingKit = lazy(() =>
+  import('./modules/ShopOnboardingKit').then((m) => ({ default: m.ShopOnboardingKit }))
+);
 const TimeSkillBank = lazy(() =>
   import('./modules/TimeSkillBank').then((m) => ({ default: m.TimeSkillBank }))
+);
+const VillageFederation = lazy(() =>
+  import('./modules/VillageFederation').then((m) => ({ default: m.VillageFederation }))
 );
 
 function ModuleSkeleton() {
@@ -74,22 +96,36 @@ function PSLShell() {
     switch (activeModule) {
       case 'command':
         return <CommandCenter />;
+      case 'impact':
+        return <ImpactDashboard />;
       case 'vault':
         return <MizanVault />;
+      case 'passport':
+        return <ReputationPassport />;
+      case 'guardians':
+        return <GuardianNetwork />;
+      case 'federation':
+        return <VillageFederation />;
+      case 'ambassador':
+        return <AmbassadorHub />;
+      case 'kit':
+        return <MovementKit />;
       case 'gotong-royong':
         return <GotongRoyongMap />;
       case 'shop-ai':
         return <ShopAIAgent />;
-      case 'treasury':
-        return <CommunityTreasury />;
-      case 'mesh':
-        return <OfflineMesh />;
-      case 'sovereignty':
-        return <FoodEnergySovereignty />;
+      case 'shop-kit':
+        return <ShopOnboardingKit />;
       case 'skills':
         return <TimeSkillBank />;
-      case 'passport':
-        return <ReputationPassport />;
+      case 'treasury':
+        return <CommunityTreasury />;
+      case 'sovereignty':
+        return <FoodEnergySovereignty />;
+      case 'mesh':
+        return <OfflineMesh />;
+      case 'governance':
+        return <GovernanceHub />;
       case 'admin':
         return <AdminConsole />;
       default:
@@ -117,6 +153,7 @@ function PSLShell() {
       <GlobalSearchModal />
       <ShareCardModal />
       <HelpCenterModal />
+      <AccessibilityModal />
       <OnboardingModal />
       <ToastHost />
     </div>

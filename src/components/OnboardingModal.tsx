@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { tr } from '../i18n/translations';
+import { LANGUAGE_META, tr } from '../i18n/translations';
+import { Language } from '../types';
 
 export function OnboardingModal() {
   const {
@@ -127,27 +128,24 @@ export function OnboardingModal() {
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-amber-300" />
               <span className="font-display text-sm font-semibold tracking-[0.18em] text-slate-100">
-                PSL V3
+                PSL V4
               </span>
             </div>
             <div className="flex items-center gap-2">
               <div className="flex items-center rounded-md border border-slate-800 bg-slate-900/70 p-0.5">
-                <button
-                  onClick={() => setLanguage('id')}
-                  className={`rounded px-2 py-1 text-[11px] font-mono-tabular ${
-                    language === 'id' ? 'bg-violet-500/35 text-white' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  ID
-                </button>
-                <button
-                  onClick={() => setLanguage('en')}
-                  className={`rounded px-2 py-1 text-[11px] font-mono-tabular ${
-                    language === 'en' ? 'bg-violet-500/35 text-white' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  EN
-                </button>
+                {(['id', 'en', 'tl', 'ha'] as Language[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setLanguage(code)}
+                    className={`rounded px-2 py-1 text-[11px] font-mono-tabular ${
+                      language === code ? 'bg-violet-500/35 text-white' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                    title={LANGUAGE_META[code].label}
+                  >
+                    {LANGUAGE_META[code].code}
+                  </button>
+                ))}
               </div>
               <button
                 onClick={handleEnterDemo}

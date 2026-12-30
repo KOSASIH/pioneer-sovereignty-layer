@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Landmark, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, tr } from '../i18n/translations';
 import { TreasuryProject } from '../types';
 
 export function CommunityTreasury() {
@@ -41,7 +41,7 @@ export function CommunityTreasury() {
             {tr(language, 'KAS KOMUNITAS', 'COMMUNITY TREASURY')}
           </p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-wide text-slate-50">
-            {UI_COPY.treasuryQuote[language]}
+            {pickCopy('treasuryQuote', language)}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tabular text-slate-300">
@@ -73,7 +73,7 @@ export function CommunityTreasury() {
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-400">{UI_COPY.balance[language]}</p>
+            <p className="text-xs text-slate-400">{pickCopy('balance', language)}</p>
             <p className="mt-1 font-mono-tabular text-2xl font-semibold text-cyan-300">
               {walletBalance.toFixed(2)} Pi
             </p>
@@ -241,13 +241,13 @@ export function CommunityTreasury() {
                   onClick={() => setStakingTarget(null)}
                   className="min-h-[42px] flex-1 rounded-lg border border-slate-700 text-xs text-slate-300"
                 >
-                  {UI_COPY.cancel[language]}
+                  {pickCopy('cancel', language)}
                 </button>
                 <button
                   type="submit"
                   className="min-h-[42px] flex-1 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400"
                 >
-                  {UI_COPY.confirm[language]} ({stakeAmount || '0'} Pi)
+                  {pickCopy('confirm', language)} ({stakeAmount || '0'} Pi)
                 </button>
               </div>
             </motion.form>

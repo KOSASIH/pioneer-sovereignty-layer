@@ -2,6 +2,7 @@ import {
   CheckCircle2,
   ClipboardCopy,
   FileText,
+  LifeBuoy,
   Lock,
   LogOut,
   RotateCcw,
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { SCAM_CATEGORY_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, pickScamLabel, tr } from '../i18n/translations';
 import { AuditActionType } from '../types';
 
 export function AdminConsole() {
@@ -35,6 +36,9 @@ export function AdminConsole() {
     auditLogs,
     sessionExpiresAt,
     pushToast,
+    guardianCases,
+    guardians,
+    updateGuardianCaseStatus,
   } = usePSL();
 
   const [passcode, setPasscode] = useState('');
@@ -162,7 +166,7 @@ export function AdminConsole() {
             className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            {UI_COPY.resetDemo[language]}
+            {pickCopy('resetDemo', language)}
           </button>
           <button
             onClick={logoutAdmin}
@@ -265,7 +269,7 @@ export function AdminConsole() {
                   <p className="font-mono-tabular text-sm font-medium text-slate-100">
                     {r.targetHandle}{' '}
                     <span className="text-xs font-normal text-slate-400">
-                      · {SCAM_CATEGORY_LABELS[r.category]?.[language] ?? r.category} · {r.status}
+                      · {pickScamLabel(r.category, language)} · {r.status}
                     </span>
                   </p>
                   <p className="mt-0.5 text-xs text-slate-400">{r.description}</p>
@@ -288,6 +292,66 @@ export function AdminConsole() {
                 )}
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Guardian Help Cases Moderation Queue */}
+      <div className="psl-panel-cyan rounded-2xl p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+          <div className="flex items-center gap-2">
+            <LifeBuoy className="h-4 w-4 text-cyan-300" />
+            <h2 className="font-display text-lg font-medium text-slate-100">
+              {tr(language, 'Kasus Bantuan Guardian', 'Guardian Help Cases')} ({guardianCases.length})
+            </h2>
+          </div>
+        </div>
+        {guardianCases.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-400">
+            {tr(language, 'Belum ada kasus Guardian aktif.', 'No active Guardian cases.')}
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-800/60">
+            {guardianCases.map((c) => {
+              const grd = guardians.find((g) => g.id === c.assignedGuardianId);
+              return (
+                <div key={c.id} className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-sm font-medium text-slate-100">
+                      {c.issueType}{' '}
+                      <span className="font-mono-tabular text-xs text-cyan-300">[{c.status}]</span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-300">{c.description}</p>
+                    <p className="mt-0.5 font-mono-tabular text-[11px] text-slate-500">
+                      {c.requesterHandle}
+                      {c.targetHandle ? ` → ${c.targetHandle}` : ''}
+                      {c.txRef ? ` · Ref ${c.txRef}` : ''}
+                      {grd ? ` · Guardian: ${grd.name}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-1.5">
+                    {c.status !== 'In Review' && c.status !== 'Resolved' && (
+                      <button
+                        type="button"
+                        onClick={() => updateGuardianCaseStatus(c.id, 'In Review', 'Accepted for Guardian mediation')}
+                        className="rounded-md border border-cyan-400/50 bg-cyan-500/15 px-3 py-1.5 text-xs text-cyan-200 hover:bg-cyan-500/25"
+                      >
+                        {tr(language, 'Tinjau', 'In Review')}
+                      </button>
+                    )}
+                    {c.status !== 'Resolved' && (
+                      <button
+                        type="button"
+                        onClick={() => updateGuardianCaseStatus(c.id, 'Resolved', 'Mediation completed and closed')}
+                        className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+                      >
+                        {tr(language, 'Selesaikan', 'Resolve')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -377,7 +441,7 @@ export function AdminConsole() {
         </div>
 
         <div className="mb-4 flex flex-wrap gap-1.5">
-          {(['all', 'payment', 'shop', 'stake', 'need', 'skill', 'trust', 'scam', 'auth', 'mesh', 'admin'] as const).map(
+          {(['all', 'payment', 'shop', 'stake', 'need', 'skill', 'trust', 'scam', 'auth', 'mesh', 'federation', 'governance', 'ambassador', 'guardian', 'emergency', 'admin'] as const).map(
             (type) => (
               <button
                 key={type}

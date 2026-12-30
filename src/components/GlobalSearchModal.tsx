@@ -2,8 +2,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   Clock,
+  Globe2,
   Landmark,
+  LifeBuoy,
   MapPin,
+  Scale,
   Search,
   ShieldCheck,
   Store,
@@ -11,14 +14,14 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { UI_COPY, tr } from '../i18n/translations';
+import { pickCopy, tr } from '../i18n/translations';
 import { ModuleId } from '../types';
 
 interface PaletteItem {
   id: string;
   entityId: string;
   module: ModuleId;
-  category: 'pioneer' | 'need' | 'skill' | 'shop' | 'project';
+  category: 'pioneer' | 'need' | 'skill' | 'shop' | 'project' | 'hub' | 'proposal' | 'guardian';
   title: string;
   subtitle: string;
 }
@@ -32,6 +35,10 @@ export function GlobalSearchModal() {
     needs,
     skills,
     treasuryProjects,
+    federationHubs,
+    onboardedShops,
+    proposals,
+    guardians,
     jumpToResult,
     language,
   } = usePSL();
@@ -112,8 +119,64 @@ export function GlobalSearchModal() {
         })
       );
 
+    federationHubs
+      .filter((h) => !q || h.name.toLowerCase().includes(q) || h.country.toLowerCase().includes(q) || h.region.toLowerCase().includes(q))
+      .slice(0, 3)
+      .forEach((h) =>
+        list.push({
+          id: `hb-${h.id}`,
+          entityId: h.id,
+          module: 'federation',
+          category: 'hub',
+          title: `${h.name} (${h.status})`,
+          subtitle: `${h.country} · ${h.pioneers} pioneers · ${h.activeShops} shops`,
+        })
+      );
+
+    onboardedShops
+      .filter((s) => !q || s.name.toLowerCase().includes(q) || s.location.toLowerCase().includes(q))
+      .slice(0, 2)
+      .forEach((s) =>
+        list.push({
+          id: `os-${s.id}`,
+          entityId: s.id,
+          module: 'shop-kit',
+          category: 'shop',
+          title: s.name,
+          subtitle: `${s.location} · ${s.verificationBadge}`,
+        })
+      );
+
+    proposals
+      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.titleId.toLowerCase().includes(q))
+      .slice(0, 2)
+      .forEach((p) =>
+        list.push({
+          id: `gp-${p.id}`,
+          entityId: p.id,
+          module: 'governance',
+          category: 'proposal',
+          title: language === 'id' ? p.titleId : p.title,
+          subtitle: `${p.category} · ${p.status}`,
+        })
+      );
+
+    guardians
+      .filter((g) => !q || g.name.toLowerCase().includes(q) || g.hub.toLowerCase().includes(q))
+      .slice(0, 2)
+      .forEach((g) =>
+        list.push({
+          id: `gd-${g.id}`,
+          entityId: g.id,
+          module: 'guardians',
+          category: 'guardian',
+          title: g.name,
+          subtitle: `${g.hub} Guardian · MIZAN ${g.trustScore}`,
+        })
+      );
+
     return list;
-  }, [query, pioneers, needs, treasuryProjects, skills, shopProducts, language]);
+  }, [query, pioneers, needs, treasuryProjects, skills, shopProducts, federationHubs, onboardedShops, proposals, guardians, language]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -139,6 +202,9 @@ export function GlobalSearchModal() {
     if (cat === 'need') return { Icon: MapPin, color: 'text-amber-400' };
     if (cat === 'project') return { Icon: Landmark, color: 'text-amber-300' };
     if (cat === 'skill') return { Icon: Clock, color: 'text-violet-400' };
+    if (cat === 'hub') return { Icon: Globe2, color: 'text-violet-300' };
+    if (cat === 'proposal') return { Icon: Scale, color: 'text-cyan-300' };
+    if (cat === 'guardian') return { Icon: LifeBuoy, color: 'text-emerald-300' };
     return { Icon: Store, color: 'text-emerald-400' };
   };
 
@@ -167,7 +233,7 @@ export function GlobalSearchModal() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={UI_COPY.searchPlaceholder[language]}
+                placeholder={pickCopy('searchPlaceholder', language)}
                 className="flex-1 bg-transparent text-sm text-slate-100 placeholder-slate-500 outline-none"
               />
               <button

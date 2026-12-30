@@ -1,18 +1,26 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
+  Award,
+  BarChart3,
   Bot,
   Clock,
   Globe2,
   HelpCircle,
   Landmark,
   LayoutDashboard,
+  LifeBuoy,
   Lock,
   MapPin,
+  Megaphone,
   Menu,
   RefreshCw,
+  Scale,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sprout,
+  Store,
   UserCheck,
   Wallet,
   Wifi,
@@ -21,26 +29,41 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { GROUP_LABELS, NAV_ITEMS, UI_COPY, tr } from '../i18n/translations';
-import { ModuleId, UserRole } from '../types';
+import {
+  LANGUAGE_META,
+  NAV_ITEMS,
+  pickCopy,
+  pickGroupLabel,
+  pickNavLabel,
+  tr,
+} from '../i18n/translations';
+import { Language, ModuleId, UserRole } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 const MODULE_ICONS: Record<ModuleId, React.ComponentType<{ className?: string }>> = {
   command: LayoutDashboard,
+  impact: BarChart3,
   vault: ShieldCheck,
+  passport: UserCheck,
+  guardians: LifeBuoy,
+  federation: Globe2,
+  ambassador: Award,
+  kit: Megaphone,
   'gotong-royong': MapPin,
   'shop-ai': Bot,
-  treasury: Landmark,
-  mesh: Wifi,
-  sovereignty: Sprout,
+  'shop-kit': Store,
   skills: Clock,
-  passport: UserCheck,
+  treasury: Landmark,
+  sovereignty: Sprout,
+  mesh: Wifi,
+  governance: Scale,
   admin: Lock,
 };
 
-const GROUPS: Array<'overview' | 'trust' | 'economy' | 'infra' | 'governance'> = [
+const GROUPS: Array<'overview' | 'trust' | 'movement' | 'economy' | 'infra' | 'governance'> = [
   'overview',
   'trust',
+  'movement',
   'economy',
   'infra',
   'governance',
@@ -70,6 +93,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
     switchRole,
     setHelpModalOpen,
     currentPioneer,
+    emergencyMode,
+    toggleEmergencyMode,
+    triggerEmergencyTreasuryProposal,
+    setSettingsModalOpen,
   } = usePSL();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -90,6 +117,43 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="relative z-10 flex min-h-screen flex-col">
+      {/* Global Emergency & Resilience Banner */}
+      <AnimatePresence>
+        {emergencyMode && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="relative z-50 overflow-hidden border-b border-rose-500/60 bg-gradient-to-r from-rose-950 via-red-900 to-amber-950 text-rose-100"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs sm:px-6 lg:px-8">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+                <span className="font-display font-bold tracking-wide text-amber-100">
+                  {pickCopy('emergencyBanner', language)}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={triggerEmergencyTreasuryProposal}
+                  className="rounded-md bg-amber-400 px-3 py-1 text-[11px] font-bold text-slate-950 transition hover:bg-amber-300 whitespace-nowrap"
+                >
+                  {tr(language, 'Ajukan Dana Darurat', 'Emergency Fund Proposal')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleEmergencyMode()}
+                  className="rounded-md border border-rose-300/60 bg-black/30 px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-black/50 whitespace-nowrap"
+                >
+                  {tr(language, 'Keluar Mode Darurat', 'Exit Emergency Mode')}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Global Offline Mode Banner — visible on ANY module */}
       <AnimatePresence>
         {(!meshOnline || isSyncingQueue) && (
@@ -111,10 +175,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <WifiOff className="h-3.5 w-3.5 text-amber-300" />
                 )}
                 <span className="font-mono-tabular font-semibold tracking-wider">
-                  {isSyncingQueue ? UI_COPY.syncing[language] : UI_COPY.offlineBanner[language]}
+                  {isSyncingQueue ? pickCopy('syncing', language) : pickCopy('offlineBanner', language)}
                 </span>
                 <span className="hidden text-amber-200/80 md:inline">
-                  · {UI_COPY.offlineBannerSub[language]}
+                  · {pickCopy('offlineBannerSub', language)}
                 </span>
               </div>
               <div className="flex items-center gap-3">
@@ -126,7 +190,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     onClick={syncMeshQueue}
                     className="rounded-md bg-emerald-500 px-3 py-1 text-[11px] font-semibold text-slate-950 transition-colors hover:bg-emerald-400 whitespace-nowrap"
                   >
-                    {UI_COPY.syncNow[language]}
+                    {pickCopy('syncNow', language)}
                   </button>
                 )}
               </div>
@@ -137,9 +201,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Top Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#050812]/88 backdrop-blur-xl">
-        <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="flex h-16 items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
           {/* Left */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               onClick={() => setMobileMenuOpen((v) => !v)}
               className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/60 text-slate-300 hover:border-violet-500/40 hover:text-white lg:hidden"
@@ -149,7 +213,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </button>
             <button
               onClick={() => handleSelectModule('command')}
-              className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
+              className="flex items-center gap-2 text-left whitespace-nowrap shrink-0"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-400/40 bg-violet-500/15 shadow-[0_0_20px_-4px_rgba(139,92,246,0.75)]">
                 <Globe2 className="h-4 w-4 text-violet-300" />
@@ -161,8 +225,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Center desktop quick nav */}
-          <nav className="hidden xl:flex items-center gap-6 text-sm text-slate-400">
-            {(['command', 'vault', 'gotong-royong', 'treasury', 'mesh'] as ModuleId[]).map((id) => {
+          <nav className="hidden xl:flex items-center gap-5 text-sm text-slate-400">
+            {(['command', 'federation', 'gotong-royong', 'governance', 'impact'] as ModuleId[]).map((id) => {
               const item = NAV_ITEMS.find((n) => n.id === id)!;
               const isActive = activeModule === id;
               return (
@@ -173,7 +237,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     isActive ? 'text-slate-100 font-medium' : 'hover:text-slate-200'
                   }`}
                 >
-                  {language === 'id' ? item.labelId : item.labelEn}
+                  {pickNavLabel(item, language)}
                   {isActive && (
                     <motion.span
                       layoutId="topNavUnderline"
@@ -186,13 +250,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </nav>
 
           {/* Right actions */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Mode Badge: DEMO MODE (gold) or PI CONNECTED (emerald) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Mode Badge */}
             <button
               onClick={() => {
                 if (!isPiConnected) void loginWithPi();
               }}
-              className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-mono-tabular font-semibold tracking-wider transition-colors whitespace-nowrap shrink-0 ${
+              className={`hidden md:inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-mono-tabular font-semibold tracking-wider transition-colors whitespace-nowrap shrink-0 ${
                 isPiConnected
                   ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
                   : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400/60 hover:bg-amber-500/15'
@@ -205,23 +269,46 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   : tr(language, 'Mode Demo aktif — klik untuk menghubungkan profil', 'Demo Mode active — click to connect profile')
               }
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  isPiConnected ? 'bg-emerald-400' : 'bg-amber-400'
-                }`}
-              />
+              <span className={`h-1.5 w-1.5 rounded-full ${isPiConnected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
               {isPiConnected
-                ? `PI CONNECTED · ${piUser?.username}`
+                ? `PI · ${piUser?.username}`
                 : isAuthenticatingPi
-                ? tr(language, 'MENGHUBUNGKAN...', 'CONNECTING...')
+                ? '...'
                 : isPiBrowserEnv
                 ? tr(language, 'MASUK PI', 'LOGIN PI')
                 : 'DEMO MODE'}
             </button>
 
+            {/* Emergency Mode toggle */}
+            <button
+              type="button"
+              onClick={() => toggleEmergencyMode('Luragung')}
+              aria-pressed={emergencyMode}
+              aria-label={tr(language, 'Toggle Mode Darurat', 'Toggle Emergency Mode')}
+              title={tr(language, 'Mode Darurat', 'Emergency Mode')}
+              className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors shrink-0 ${
+                emergencyMode
+                  ? 'border-rose-400 bg-rose-600/35 text-amber-200 shadow-[0_0_16px_-4px_rgba(244,63,94,0.9)]'
+                  : 'border-slate-800/90 bg-slate-900/60 text-slate-300 hover:border-rose-500/50 hover:text-rose-200'
+              }`}
+            >
+              <AlertTriangle className="h-4 w-4" />
+            </button>
+
+            {/* Accessibility & Data Saver Settings */}
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              aria-label={tr(language, 'Pengaturan aksesibilitas & bahasa', 'Accessibility & language settings')}
+              title={tr(language, 'Aksesibilitas & Hemat Data', 'Accessibility & Data Saver')}
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800/90 bg-slate-900/60 text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-200 shrink-0"
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+            </button>
+
             <button
               onClick={() => setHelpModalOpen(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800/90 bg-slate-900/60 text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-200 shrink-0"
+              className="hidden sm:flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800/90 bg-slate-900/60 text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-200 shrink-0"
               aria-label="Open help center"
             >
               <HelpCircle className="h-4 w-4" />
@@ -229,42 +316,39 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
             <button
               onClick={() => setSearchModalOpen(true)}
-              className="flex h-10 items-center gap-2 rounded-lg border border-slate-800/90 bg-slate-900/60 px-2.5 text-xs text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-white whitespace-nowrap shrink-0 sm:px-3"
+              className="flex h-10 items-center gap-2 rounded-lg border border-slate-800/90 bg-slate-900/60 px-2.5 text-xs text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-white whitespace-nowrap shrink-0"
               aria-label="Open command palette"
             >
               <Search className="h-3.5 w-3.5 text-cyan-400" />
-              <span className="hidden md:inline">{tr(language, 'Cari', 'Search')}</span>
             </button>
 
-            <div className="flex items-center rounded-lg border border-slate-800/90 bg-slate-900/60 p-0.5 shrink-0">
-              <button
-                onClick={() => setLanguage('id')}
-                className={`min-h-[32px] rounded-md px-2 text-[11px] font-mono-tabular transition-colors ${
-                  language === 'id'
-                    ? 'bg-violet-500/30 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                ID
-              </button>
-              <button
-                onClick={() => setLanguage('en')}
-                className={`min-h-[32px] rounded-md px-2 text-[11px] font-mono-tabular transition-colors ${
-                  language === 'en'
-                    ? 'bg-violet-500/30 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                EN
-              </button>
+            {/* 4-language selector */}
+            <div className="hidden sm:flex items-center rounded-lg border border-slate-800/90 bg-slate-900/60 p-0.5 shrink-0">
+              {(['id', 'en', 'tl', 'ha'] as Language[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLanguage(code)}
+                  title={LANGUAGE_META[code].label}
+                  aria-label={`Switch language to ${LANGUAGE_META[code].label}`}
+                  className={`min-h-[32px] rounded-md px-1.5 text-[11px] font-mono-tabular transition-colors ${
+                    language === code
+                      ? 'bg-violet-500/35 text-white font-semibold'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {LANGUAGE_META[code].code}
+                </button>
+              ))}
             </div>
 
             <button
               onClick={() => setWalletModalOpen(true)}
-              className="relative flex h-10 items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 text-xs font-medium text-amber-200 transition-all hover:border-amber-400/60 hover:bg-amber-500/15 whitespace-nowrap shrink-0"
+              aria-label="Open wallet"
+              className="relative flex h-10 items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 sm:px-3 text-xs font-medium text-amber-200 transition-all hover:border-amber-400/60 hover:bg-amber-500/15 whitespace-nowrap shrink-0"
             >
               <Wallet className="h-3.5 w-3.5 text-amber-400" />
-              <span className="font-mono-tabular">{walletBalance.toFixed(2)} Pi</span>
+              <span className="font-mono-tabular">{walletBalance.toFixed(1)} Pi</span>
               {queuedCount > 0 && (
                 <span className="font-mono-tabular text-[10px] text-amber-300">
                   ({queuedCount})
@@ -285,7 +369,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <span className={evt.isUserAction ? 'text-amber-400' : 'text-cyan-400'}>
-                  {evt.isUserAction ? UI_COPY.yourAction[language] : evt.location}
+                  {evt.isUserAction ? pickCopy('yourAction', language) : evt.location}
                 </span>
                 <span aria-hidden="true" className="text-slate-700">·</span>
                 <span className={evt.isUserAction ? 'text-amber-100' : 'text-slate-300'}>
@@ -307,25 +391,25 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <div className="flex flex-1">
         {/* Desktop Sidebar */}
         <aside className="hidden w-60 shrink-0 border-r border-slate-800/70 bg-[#050812]/65 backdrop-blur-md lg:flex lg:flex-col">
-          <div className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+          <div className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
             {GROUPS.map((group) => {
               const items = NAV_ITEMS.filter((n) => n.group === group);
               return (
                 <div key={group} className="space-y-1">
                   <p className="px-3 pb-1 text-[11px] font-medium tracking-[0.14em] text-slate-500">
-                    {GROUP_LABELS[group][language]}
+                    {pickGroupLabel(group, language)}
                   </p>
                   {items.map((item) => {
                     const Icon = item.id === 'mesh' && !meshOnline ? WifiOff : MODULE_ICONS[item.id];
                     const isActive = activeModule === item.id;
                     const isRoleFocus =
-                      (userRole === 'shop_owner' && item.id === 'shop-ai') ||
-                      (userRole === 'guardian' && (item.id === 'admin' || item.id === 'vault'));
+                      (userRole === 'shop_owner' && (item.id === 'shop-ai' || item.id === 'shop-kit')) ||
+                      (userRole === 'guardian' && (item.id === 'admin' || item.id === 'guardians'));
                     return (
                       <button
                         key={item.id}
                         onClick={() => handleSelectModule(item.id)}
-                        className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-all whitespace-nowrap ${
+                        className={`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-all whitespace-nowrap ${
                           isActive
                             ? 'border border-violet-500/35 bg-violet-500/15 text-white shadow-[0_0_20px_-10px_rgba(139,92,246,0.8)]'
                             : isRoleFocus
@@ -345,9 +429,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                                 : 'text-slate-500'
                             }`}
                           />
-                          <span className="truncate">
-                            {language === 'id' ? item.labelId : item.labelEn}
-                          </span>
+                          <span className="truncate">{pickNavLabel(item, language)}</span>
                         </span>
                         {isRoleFocus && !isActive && (
                           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
@@ -399,7 +481,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   : 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/20'
               }`}
             >
-              <span>{meshOnline ? UI_COPY.internetOnline[language] : UI_COPY.internetOffline[language]}</span>
+              <span>{meshOnline ? pickCopy('internetOnline', language) : pickCopy('internetOffline', language)}</span>
               {meshOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
             </button>
             {queuedCount > 0 && (
@@ -430,7 +512,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 <div className="mb-5 flex items-center justify-between border-b border-slate-800 pb-4">
                   <span className="font-display text-base font-semibold tracking-[0.22em] text-slate-100">
-                    PSL
+                    PSL V4
                   </span>
                   <button
                     onClick={() => setMobileMenuOpen(false)}
@@ -440,11 +522,28 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     <X className="h-4 w-4" />
                   </button>
                 </div>
+
+                {/* Mobile 4-language switcher */}
+                <div className="mb-4 grid grid-cols-4 gap-1 rounded-lg border border-slate-800 bg-slate-900/70 p-1">
+                  {(['id', 'en', 'tl', 'ha'] as Language[]).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => setLanguage(code)}
+                      className={`rounded py-1.5 text-[11px] font-mono-tabular ${
+                        language === code ? 'bg-violet-500/35 text-white font-semibold' : 'text-slate-400'
+                      }`}
+                    >
+                      {LANGUAGE_META[code].code}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="space-y-5">
                   {GROUPS.map((group) => (
                     <div key={group} className="space-y-1">
                       <p className="px-2 pb-1 text-[11px] font-medium tracking-[0.14em] text-slate-500">
-                        {GROUP_LABELS[group][language]}
+                        {pickGroupLabel(group, language)}
                       </p>
                       {NAV_ITEMS.filter((n) => n.group === group).map((item) => {
                         const Icon = MODULE_ICONS[item.id];
@@ -453,14 +552,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                           <button
                             key={item.id}
                             onClick={() => handleSelectModule(item.id)}
-                            className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${
+                            className={`flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm ${
                               isActive
                                 ? 'bg-violet-500/20 text-white'
                                 : 'text-slate-400 hover:bg-slate-900 hover:text-white'
                             }`}
                           >
                             <Icon className="h-4 w-4 shrink-0 text-violet-300" />
-                            <span>{language === 'id' ? item.labelId : item.labelEn}</span>
+                            <span>{pickNavLabel(item, language)}</span>
                           </button>
                         );
                       })}
@@ -498,7 +597,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                       }}
                       className="flex min-h-[44px] w-full items-center justify-between rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 text-xs font-mono-tabular text-amber-200"
                     >
-                      <span>{meshOnline ? UI_COPY.internetOnline[language] : UI_COPY.internetOffline[language]}</span>
+                      <span>{meshOnline ? pickCopy('internetOnline', language) : pickCopy('internetOffline', language)}</span>
                       {meshOnline ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
                     </button>
                   </div>
@@ -517,10 +616,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <footer className="border-t border-slate-800/70 bg-[#040710]/70 px-4 py-6 sm:px-6 lg:px-8">
             <div className="mx-auto flex max-w-[1320px] flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
               <p className="font-display text-sm tracking-[0.06em] text-slate-300">
-                {UI_COPY.footerManifesto[language]}
+                {pickCopy('footerManifesto', language)}
               </p>
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-mono-tabular">
-                <span className="text-violet-300">PSL V3</span>
+                <span className="text-violet-300">PSL V4</span>
                 <span aria-hidden="true">·</span>
                 <span className={appMode === 'real' ? 'text-emerald-400' : 'text-amber-300'}>
                   {appMode === 'real' ? 'PI CONNECTED' : 'DEMO MODE'}
