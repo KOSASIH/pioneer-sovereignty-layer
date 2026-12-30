@@ -107,19 +107,45 @@ Make sure `.env` is listed in `.gitignore`.
 
 ## 🗺️ Roadmap
 
+### ✅ Shipped
+
 - [x] MIZAN Vault foundation and trust rules
 - [x] Pioneer Sovereignty Layer concept and public flag
-- [ ] Command Center with live civilization stats
-- [ ] Proof of Humanity and MIZAN Trust Score profiles
-- [ ] Live Needs Map for Luragung, Kuningan, and Cirebon
-- [ ] AI agent for warung shops
-- [ ] Community Treasury staking simulation
-- [ ] Offline mesh network simulation and sync
-- [ ] Food and energy sovereignty dashboard
-- [ ] Time and Skill Bank
-- [ ] Reputation Passport
-- [ ] Official Pi Developer app registration and Pi login
-- [ ] First real shops accepting Pi under MIZAN protection
+- [x] **V1 — The Face:** Command Center, cosmic futuristic UI, civilization globe
+- [x] **V2 — The Soul:** Connected global state, living wallet, trust engine
+- [x] Offline Mesh queue proven end to end: pay offline, sync on reconnect
+- [x] Proof of Humanity and MIZAN Trust Score profiles
+- [x] Live Needs Map for Luragung, Kuningan, and Cirebon
+- [x] AI agent for warung shops with negotiation
+- [x] Community Treasury staking simulation
+- [x] Food and energy sovereignty dashboard
+- [x] Time and Skill Bank
+- [x] Reputation Passport with lifetime timeline
+- [x] **V3 — Real Pi Readiness:** Pi SDK service layer, backend API contract, Demo/Real mode auto-switch
+- [x] MIZAN Vault bridge and scam report sync format
+- [x] Installable PWA with real offline app shell
+- [x] QR payment flow with `psl://pay` payment requests
+- [x] Roles: Pioneer, Shop Owner, Guardian, plus audit trail
+- [x] **V4 — The Movement:** Village Federation and hub seeding
+- [x] Shop onboarding kit with printable QR poster
+- [x] Pioneer Ambassador system, reputation-based only
+- [x] Community governance with trust-weighted voting
+- [x] Public Impact Dashboard and Movement Kit
+- [x] Guardian Network and emergency resilience mode
+- [x] Four languages: Indonesian, English, Filipino, Hausa
+- [x] Public deployment on Vercel
+
+### 🔨 In Progress
+
+- [ ] **V5 — Sovereign Intelligence:** price oracle, predictive needs, trust-based credit, logistics, academy, AI Guardian scam checker
+
+### 🌱 Next
+
+- [ ] Official Pi Developer app registration and Pi login in Pi Browser
+- [ ] `PI_API_KEY` activated server-side on Vercel, Real Mode live
+- [ ] MIZAN Vault server repair and live data connection
+- [ ] First real shops in Luragung accepting Pi under MIZAN protection
+- [ ] First real hub seeded outside West Java
 - [ ] Open protocol for other apps to join without permission
 
 ---
