@@ -214,3 +214,35 @@ html.psl-emergency .psl-panel-cyan {
   background: linear-gradient(155deg, rgba(45, 8, 16, 0.9), rgba(14, 5, 8, 0.92)) !important;
 }
 
+/* V7: Elder Mode (Mode Lansia) — high contrast, larger text & touch targets */
+html.psl-elder-mode {
+  font-size: 122%;
+}
+
+html.psl-elder-mode body,
+html.psl-elder-mode .psl-nebula-bg {
+  background: #000000 !important;
+  color: #ffffff !important;
+}
+
+html.psl-elder-mode .psl-panel,
+html.psl-elder-mode .psl-panel-violet,
+html.psl-elder-mode .psl-panel-gold,
+html.psl-elder-mode .psl-panel-cyan {
+  background: #080c14 !important;
+  border: 2px solid rgba(255, 255, 255, 0.55) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html.psl-elder-mode button,
+html.psl-elder-mode a {
+  min-height: 44px;
+}
+
+html.psl-elder-mode p,
+html.psl-elder-mode span,
+html.psl-elder-mode label {
+  overflow-wrap: anywhere;
+}

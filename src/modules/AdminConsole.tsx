@@ -68,7 +68,7 @@ export function AdminConsole() {
 
   const exportAuditSummary = async () => {
     const lines = [
-      `PSL V3 Audit Summary (${new Date().toISOString().slice(0, 16).replace('T', ' ')})`,
+      `PSL V7 Audit Summary (${new Date().toISOString().slice(0, 16).replace('T', ' ')})`,
       `Mode: ${appMode.toUpperCase()} | Records: ${filteredAudit.length}`,
       '---',
       ...filteredAudit.slice(0, 40).map(

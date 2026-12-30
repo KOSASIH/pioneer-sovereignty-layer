@@ -87,7 +87,7 @@ router.get('/health', (_req: Request, res: Response) => {
   const env = getEnvStatus();
   res.json({
     ok: true,
-    version: 'PSL V3',
+    version: 'PSL V7',
     mode: env.PI_API_KEY ? 'real' : 'demo',
     env,
     timestamp: new Date().toISOString(),

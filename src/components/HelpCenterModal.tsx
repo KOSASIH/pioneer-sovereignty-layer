@@ -144,7 +144,7 @@ export function HelpCenterModal() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 bg-[#050812]/90 px-5 py-3.5">
               <span className="text-[11px] font-mono-tabular text-slate-500">
-                PSL V3 · MIZAN Trust Layer
+                PSL V7 · MIZAN Trust Layer
               </span>
               <button
                 onClick={() => {

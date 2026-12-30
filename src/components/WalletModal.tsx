@@ -84,6 +84,9 @@ export function WalletModal() {
     sessionExpiresAt,
     appMode,
     openGuardianHelpFor,
+    guestMode,
+    exitGuestMode,
+    requireConnectedForAction,
   } = usePSL();
 
   const [tab, setTab] = useState<'send' | 'receive' | 'history'>('send');
@@ -135,6 +138,16 @@ export function WalletModal() {
 
   const handleValidate = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!requireConnectedForAction('mengirim atau menerima Pi', 'send or receive Pi')) {
+      setFormError(
+        tr(
+          language,
+          'Anda sedang dalam Mode Tamu (baca saja). Klik "Hubungkan Profil" untuk mencoba transaksi demo.',
+          'You are in Guest Mode (read only). Click "Connect Profile" to try demo transfers.'
+        )
+      );
+      return;
+    }
     const numeric = Number(amount);
     const cleanRec = sanitizeHandle(recipient);
     if (!cleanRec) {
@@ -320,7 +333,32 @@ export function WalletModal() {
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-5 py-4">
               {tab === 'send' && !confirmStep && (
-                <form onSubmit={handleValidate} className="space-y-4">
+                <>
+                  {guestMode && (
+                    <div className="mb-3 rounded-xl border border-amber-400/50 bg-amber-500/15 p-3 text-xs text-amber-100">
+                      <p className="font-semibold">
+                        {tr(language, 'Mode Tamu — belum terhubung', 'Guest Mode — not connected')}
+                      </p>
+                      <p className="mt-0.5 opacity-90">
+                        {tr(
+                          language,
+                          'Anda bisa melihat semua saldo dan riwayat. Hubungkan profil untuk mengirim Pi demo.',
+                          'You can inspect everything read-only. Connect your profile to send demo Pi.'
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          exitGuestMode();
+                          setFormError(null);
+                        }}
+                        className="mt-2 rounded-lg bg-amber-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-amber-300"
+                      >
+                        {tr(language, 'Hubungkan Profil Demo', 'Connect Demo Profile')}
+                      </button>
+                    </div>
+                  )}
+                  <form onSubmit={handleValidate} className="space-y-4">
                   {/* Scan / Paste Payment Request URI */}
                   <div className="rounded-xl border border-cyan-500/25 bg-cyan-950/20 p-3">
                     <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-cyan-300">
@@ -429,7 +467,8 @@ export function WalletModal() {
                     <ArrowUpRight className="h-4 w-4" />
                     {tr(language, 'Lanjut ke Konfirmasi', 'Continue to Confirm')}
                   </button>
-                </form>
+                  </form>
+                </>
               )}
 
               {tab === 'send' && confirmStep && (

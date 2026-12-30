@@ -1,15 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ClipboardList,
   Clock,
+  HelpCircle,
   LifeBuoy,
   MapPin,
+  ShieldAlert,
   ShieldCheck,
   UserCheck,
+  XCircle,
 } from 'lucide-react';
 import { usePSL } from '../context/PSLContext';
+import { MODERATION_REASONS } from '../data/v7SeedData';
 import { tr } from '../i18n/translations';
-import { GuardianCase, GuardianCaseStatus } from '../types';
+import { GuardianCase, GuardianCaseStatus, ModerationItemType } from '../types';
 
 const STATUS_STYLE: Record<GuardianCaseStatus, string> = {
   Open: 'border-amber-400/50 bg-amber-500/15 text-amber-200',
@@ -26,6 +31,14 @@ export function GuardianNetwork() {
     setGuardianPrefill,
     language,
     pushToast,
+    scamReports,
+    communityPlugins,
+    onboardedShops,
+    ambassadorInvites,
+    pioneers,
+    moderationHistory,
+    resolveModerationItem,
+    userRole,
   } = usePSL();
 
   const [issueType, setIssueType] = useState<GuardianCase['issueType']>('Payment Dispute');
@@ -33,6 +46,81 @@ export function GuardianNetwork() {
   const [txRef, setTxRef] = useState('');
   const [assignedGuardianId, setAssignedGuardianId] = useState(guardians[0]?.id ?? 'grd-1');
   const [description, setDescription] = useState('');
+  const [selectedReason, setSelectedReason] = useState(MODERATION_REASONS.Approved[0]);
+  const [activeQueueFilter, setActiveQueueFilter] = useState<'all' | ModerationItemType>('all');
+
+  const pendingQueue = useMemo(() => {
+    const items: Array<{
+      id: string;
+      type: ModerationItemType;
+      title: string;
+      category: string;
+      summary: string;
+      reporterTrust: number;
+      targetHandle?: string;
+    }> = [];
+
+    scamReports
+      .filter((r) => r.status === 'Open')
+      .forEach((r) => {
+        const rep = pioneers.find((p) => p.handle.toLowerCase() === r.reporterHandle.toLowerCase());
+        items.push({
+          id: r.id,
+          type: 'scam_report',
+          title: `Laporan ${r.targetHandle}`,
+          category: r.category,
+          summary: r.description,
+          reporterTrust: rep?.trustScore ?? 650,
+          targetHandle: r.targetHandle,
+        });
+      });
+
+    communityPlugins
+      .filter((p) => p.reviewStatus !== 'Approved')
+      .forEach((p) => {
+        items.push({
+          id: p.id,
+          type: 'plugin',
+          title: `Plugin: ${p.name}`,
+          category: p.category,
+          summary: language === 'en' ? p.descriptionEn : p.descriptionId,
+          reporterTrust: 710,
+        });
+      });
+
+    onboardedShops
+      .filter((s) => s.verificationBadge === 'Registered')
+      .forEach((s) => {
+        items.push({
+          id: s.id,
+          type: 'shop',
+          title: `Verifikasi Warung: ${s.name}`,
+          category: s.category,
+          summary: `${s.location} · Pemilik ${s.ownerUsername}`,
+          reporterTrust: 680,
+        });
+      });
+
+    ambassadorInvites
+      .filter((i) => i.status === 'pending_first_action')
+      .forEach((i) => {
+        items.push({
+          id: i.id,
+          type: 'ambassador',
+          title: `Nominasi Duta: ${i.inviteeName}`,
+          category: i.hub,
+          summary: `Undangan ${i.inviteeHandle} menunggu verifikasi aktivitas pertama.`,
+          reporterTrust: 720,
+        });
+      });
+
+    return items;
+  }, [ambassadorInvites, communityPlugins, language, onboardedShops, pioneers, scamReports]);
+
+  const filteredQueue =
+    activeQueueFilter === 'all'
+      ? pendingQueue
+      : pendingQueue.filter((item) => item.type === activeQueueFilter);
 
   useEffect(() => {
     if (guardianPrefill) {
@@ -274,6 +362,208 @@ export function GuardianNetwork() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      </div>
+
+      {/* V7 Unified Guardian Moderation Queue */}
+      <div className="psl-panel-violet space-y-5 rounded-2xl p-6">
+        <div className="flex flex-col gap-3 border-b border-white/10 pb-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 font-mono-tabular text-[11px] uppercase tracking-[0.18em] text-amber-300">
+              <ClipboardList className="h-3.5 w-3.5" />
+              <span>
+                PSL V7 · {tr(language, 'Antrian Moderasi Guardian', 'Guardian Moderation Queue')}
+                {userRole === 'guardian' ? ' (Aktif)' : ''}
+              </span>
+            </div>
+            <h2 className="mt-1 font-display text-2xl font-bold text-white">
+              {tr(language, 'Keputusan Komunitas Transparan', 'Transparent Community Moderation')}
+            </h2>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center font-mono-tabular text-xs">
+            <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2">
+              <div className="text-lg font-bold text-amber-200">{pendingQueue.length}</div>
+              <div className="text-[10px] text-amber-300/80">{tr(language, 'Menunggu', 'Pending')}</div>
+            </div>
+            <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2">
+              <div className="text-lg font-bold text-emerald-200">{moderationHistory.length}</div>
+              <div className="text-[10px] text-emerald-300/80">{tr(language, 'Selesai', 'Resolved')}</div>
+            </div>
+            <div className="rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3 py-2">
+              <div className="text-lg font-bold text-cyan-200">14m</div>
+              <div className="text-[10px] text-cyan-300/80">{tr(language, 'Respon (Sim)', 'Avg Resp')}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Filter & Reason Picker */}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            {(
+              [
+                ['all', tr(language, 'Semua', 'All')],
+                ['scam_report', tr(language, 'Penipuan', 'Scam')],
+                ['plugin', 'Plugin'],
+                ['shop', tr(language, 'Warung', 'Shops')],
+                ['ambassador', tr(language, 'Duta', 'Ambassador')],
+              ] as Array<[typeof activeQueueFilter, string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveQueueFilter(key)}
+                className={`min-h-[36px] rounded-lg border px-3 font-semibold transition ${
+                  activeQueueFilter === key
+                    ? 'border-violet-400 bg-violet-500/25 text-white'
+                    : 'border-white/10 bg-black/25 text-slate-400 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <span className="shrink-0">{tr(language, 'Alasan keputusan:', 'Decision reason:')}</span>
+            <select
+              value={selectedReason}
+              onChange={(e) => setSelectedReason(e.target.value)}
+              className="min-h-[36px] rounded-lg border border-white/15 bg-[#050914] px-2.5 text-xs text-white focus:border-cyan-400 focus:outline-none"
+            >
+              {[
+                ...MODERATION_REASONS.Approved,
+                ...MODERATION_REASONS.Rejected,
+                ...MODERATION_REASONS['Needs Info'],
+              ].map((reason) => (
+                <option key={reason} value={reason}>
+                  {reason}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {/* Pending Queue List */}
+        {filteredQueue.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-300">
+            {tr(
+              language,
+              'Antrian kategori ini sedang bersih. Semua laporan sudah ditinjau Guardian.',
+              'This moderation queue is clear. All items have been reviewed.'
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredQueue.map((item) => (
+              <div
+                key={`${item.type}-${item.id}`}
+                className="flex flex-col gap-3 rounded-xl border border-white/10 bg-[#050914]/85 p-4 lg:flex-row lg:items-center lg:justify-between"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase text-violet-200">
+                      <ShieldAlert className="h-3 w-3" />
+                      {item.type}
+                    </span>
+                    <span className="font-mono-tabular text-slate-400">{item.category}</span>
+                    <span className="font-mono-tabular text-cyan-300">
+                      Trust pelapor: {item.reporterTrust}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-base font-bold text-white">{item.title}</h3>
+                  <p className="text-xs text-slate-300">{item.summary}</p>
+                </div>
+
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      resolveModerationItem({
+                        itemId: item.id,
+                        itemType: item.type,
+                        title: item.title,
+                        targetHandle: item.targetHandle,
+                        decision: 'Approved',
+                        reason: selectedReason,
+                      })
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {tr(language, 'Setujui', 'Approve')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      resolveModerationItem({
+                        itemId: item.id,
+                        itemType: item.type,
+                        title: item.title,
+                        targetHandle: item.targetHandle,
+                        decision: 'Needs Info',
+                        reason: selectedReason,
+                      })
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    {tr(language, 'Minta Info', 'Ask Info')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      resolveModerationItem({
+                        itemId: item.id,
+                        itemType: item.type,
+                        title: item.title,
+                        targetHandle: item.targetHandle,
+                        decision: 'Rejected',
+                        reason: selectedReason,
+                      })
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-rose-400/50 bg-rose-500/15 px-3 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    {tr(language, 'Tolak', 'Reject')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Resolved History */}
+        <div className="border-t border-white/10 pt-4">
+          <h3 className="mb-3 font-display text-sm font-bold uppercase tracking-wider text-slate-300">
+            {tr(language, 'Riwayat Keputusan Terselesaikan', 'Resolved Decision History')}
+          </h3>
+          <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+            {moderationHistory.map((h) => (
+              <div
+                key={h.id}
+                className="flex flex-col gap-1 rounded-xl border border-white/10 bg-black/30 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <span className="font-semibold text-white">{h.title}</span>
+                  <span className="ml-2 text-slate-400">— {h.reason}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 font-mono-tabular">
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      h.decision === 'Approved'
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                        : h.decision === 'Rejected'
+                        ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                        : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    {h.decision}
+                  </span>
+                  <span className="text-[10px] text-slate-500">{h.decidedAt}</span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

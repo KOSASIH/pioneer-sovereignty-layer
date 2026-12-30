@@ -85,8 +85,8 @@ export function OnboardingModal() {
       title: tr(language, 'Reputasi Anda Milik Anda', 'Your Reputation Is Yours'),
       body: tr(
         language,
-        'Setiap belanja di warung, bantuan gotong royong, dan sesi keahlian tercatat di Paspor Reputasi Anda. Bawa reputasi itu ke mana saja di jaringan Pionir lintas kota.',
-        'Every shop payment, mutual-aid delivery, and skill session builds your portable Reputation Passport across connected Pioneer cities.'
+        'Setiap belanja di warung, bantuan gotong royong, dan sesi keahlian tercatat di Paspor Reputasi Anda. Bawa reputasi itu ke mana saja di jaringan Pionir lintas kota — atau hubungkan langsung lewat Protokol Terbuka dan ekspor identitas portabel PSL V7.',
+        'Every shop payment, mutual-aid delivery, and skill session builds your portable Reputation Passport across connected Pioneer cities — interoperable with any app via the PSL V7 Open Protocol.'
       ),
       note: isPiBrowserEnv
         ? tr(language, 'Pi Browser terdeteksi. Siap terhubung dengan akun Pi asli.', 'Pi Browser detected. Ready to sign in with your Pi account.')
@@ -128,7 +128,7 @@ export function OnboardingModal() {
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-amber-300" />
               <span className="font-display text-sm font-semibold tracking-[0.18em] text-slate-100">
-                PSL V5
+                PSL V7
               </span>
             </div>
             <div className="flex items-center gap-2">

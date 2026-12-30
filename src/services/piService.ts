@@ -54,7 +54,7 @@ export async function fetchBackendHealth(): Promise<BackendHealth> {
   } catch {
     return {
       ok: true,
-      version: 'PSL V3',
+      version: 'PSL V7',
       mode: 'demo',
       env: {
         PI_API_KEY: false,

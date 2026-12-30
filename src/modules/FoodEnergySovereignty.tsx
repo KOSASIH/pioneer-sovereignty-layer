@@ -53,7 +53,7 @@ export function FoodEnergySovereignty() {
   };
 
   const handleCopyCert = async () => {
-    const text = `PSL V5 Green Contributor Certificate — ${currentPioneer.name} (${currentPioneer.handle}) · Community ledger: ${totalTrees} trees & ~${totalCo2.toLocaleString()} kg CO2/yr (honest estimate).`;
+    const text = `PSL V7 Green Contributor Certificate — ${currentPioneer.name} (${currentPioneer.handle}) · Community ledger: ${totalTrees} trees & ~${totalCo2.toLocaleString()} kg CO2/yr (honest estimate).`;
     try {
       await navigator.clipboard.writeText(text);
       pushToast(

@@ -389,8 +389,8 @@ export const ACADEMY_TRACKS: AcademyTrack[] = [
         body: 'Always inspect MIZAN Vault trust scores and real transaction history. When unsure, ask a local hub Guardian to verify.',
       },
     ],
-    whatsappSummaryId: 'Tips Keamanan Pi (PSL V5): 1) Jangan pernah bagikan 24 kata passphrase. 2) Waspada janji hasil tetap/dobel Pi. 3) Cek skor MIZAN sebelum transaksi. 4) Laporkan akun mencurigakan ke Guardian hub.',
-    whatsappSummaryEn: 'Pi Safety Tips (PSL V5): 1) Never share your 24-word passphrase. 2) Reject fixed return or doubled-Pi promises. 3) Check MIZAN trust score first. 4) Report suspicious accounts to your hub Guardian.',
+    whatsappSummaryId: 'Tips Keamanan Pi (PSL V7): 1) Jangan pernah bagikan 24 kata passphrase. 2) Waspada janji hasil tetap/dobel Pi. 3) Cek skor MIZAN sebelum transaksi. 4) Laporkan akun mencurigakan ke Guardian hub.',
+    whatsappSummaryEn: 'Pi Safety Tips (PSL V7): 1) Never share your 24-word passphrase. 2) Reject fixed return or doubled-Pi promises. 3) Check MIZAN trust score first. 4) Report suspicious accounts to your hub Guardian.',
     quiz: {
       questionId: 'Apa yang harus dilakukan jika seseorang mengaku Guardian dan meminta 24 kata passphrase untuk verifikasi?',
       questionEn: 'What should you do if someone claiming to be a Guardian asks for your 24-word passphrase?',
@@ -440,8 +440,8 @@ export const ACADEMY_TRACKS: AcademyTrack[] = [
         body: 'Online payments show settled instantly. When internet drops, queue in offline mesh mode with a clear item memo.',
       },
     ],
-    whatsappSummaryId: 'Panduan Warung Pi (PSL V5): Cek Oracle Harga Wajar tiap pagi, tampilkan QR warung jelas, catat transaksi offline saat sinyal putus, dan laporkan harga jujur untuk menambah trust.',
-    whatsappSummaryEn: 'Pi Shop Guide (PSL V5): Check the Fair Price Oracle each morning, display your QR clearly, log offline mesh trades when internet drops, and report honest prices to build trust.',
+    whatsappSummaryId: 'Panduan Warung Pi (PSL V7): Cek Oracle Harga Wajar tiap pagi, tampilkan QR warung jelas, catat transaksi offline saat sinyal putus, dan laporkan harga jujur untuk menambah trust.',
+    whatsappSummaryEn: 'Pi Shop Guide (PSL V7): Check the Fair Price Oracle each morning, display your QR clearly, log offline mesh trades when internet drops, and report honest prices to build trust.',
     quiz: {
       questionId: 'Apa manfaat melaporkan harga jual harian yang jujur ke Oracle?',
       questionEn: 'What is the benefit of reporting honest daily prices to the Oracle?',

@@ -5,7 +5,11 @@ import {
   BarChart3,
   BookOpen,
   Bot,
+  ClipboardCheck,
   Clock,
+  Code2,
+  Eye,
+  FileText,
   Globe2,
   HandHeart,
   HeartPulse,
@@ -18,9 +22,12 @@ import {
   MapPin,
   Megaphone,
   Menu,
+  Puzzle,
   RefreshCw,
   Scale,
+  ScrollText,
   Search,
+  Shield,
   ShieldCheck,
   SlidersHorizontal,
   Sprout,
@@ -69,6 +76,13 @@ const MODULE_ICONS: Record<ModuleId, React.ComponentType<{ className?: string }>
   academy: BookOpen,
   health: HeartPulse,
   analytics: LineChart,
+  protocol: Code2,
+  plugins: Puzzle,
+  manifesto: ScrollText,
+  safety: Shield,
+  sync: RefreshCw,
+  readiness: ClipboardCheck,
+  legal: FileText,
   admin: Lock,
 };
 
@@ -109,6 +123,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     toggleEmergencyMode,
     triggerEmergencyTreasuryProposal,
     setSettingsModalOpen,
+    guestMode,
+    exitGuestMode,
   } = usePSL();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -129,6 +145,30 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="relative z-10 flex min-h-screen flex-col">
+      {/* V7 Guest Mode Read-Only Banner */}
+      {guestMode && (
+        <div className="relative z-50 border-b border-amber-400/50 bg-amber-950/90 text-amber-100">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:px-6 lg:px-8">
+            <div className="flex items-center gap-2">
+              <Eye className="h-4 w-4 shrink-0 text-amber-300" />
+              <span className="font-semibold">
+                {tr(language, 'Mode Tamu, belum terhubung', 'Guest Mode, not connected')}
+              </span>
+              <span className="hidden text-amber-200/80 sm:inline">
+                · {tr(language, 'Jelajahi semua fitur secara aman (baca saja).', 'Explore everything safely (read only).')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={exitGuestMode}
+              className="rounded-md bg-amber-400 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-300 whitespace-nowrap"
+            >
+              {tr(language, 'Hubungkan Sekarang', 'Connect Now')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Global Emergency & Resilience Banner */}
       <AnimatePresence>
         {emergencyMode && (
@@ -289,6 +329,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 : isPiBrowserEnv
                 ? tr(language, 'MASUK PI', 'LOGIN PI')
                 : 'DEMO MODE'}
+            </button>
+
+            {/* V7 One-tap Safety Center Shield Button */}
+            <button
+              type="button"
+              onClick={() => handleSelectModule('safety')}
+              aria-label={tr(language, 'Buka Pusat Keamanan', 'Open Safety Center')}
+              title={tr(language, 'Pusat Keamanan & Bantuan Penipuan', 'Safety Center & Scam Help')}
+              className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors shrink-0 ${
+                activeModule === 'safety'
+                  ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200'
+                  : 'border-cyan-500/35 bg-cyan-500/10 text-cyan-300 hover:border-cyan-400 hover:bg-cyan-500/20'
+              }`}
+            >
+              <Shield className="h-4 w-4" />
             </button>
 
             {/* Emergency Mode toggle */}
@@ -524,7 +579,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 <div className="mb-5 flex items-center justify-between border-b border-slate-800 pb-4">
                   <span className="font-display text-base font-semibold tracking-[0.22em] text-slate-100">
-                    PSL V5
+                    PSL V7
                   </span>
                   <button
                     onClick={() => setMobileMenuOpen(false)}
@@ -631,7 +686,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {pickCopy('footerManifesto', language)}
               </p>
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-mono-tabular">
-                <span className="text-violet-300">PSL V5</span>
+                <span className="text-violet-300">PSL V7</span>
                 <span aria-hidden="true">·</span>
                 <span className={appMode === 'real' ? 'text-emerald-400' : 'text-amber-300'}>
                   {appMode === 'real' ? 'PI CONNECTED' : 'DEMO MODE'}

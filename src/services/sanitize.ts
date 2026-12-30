@@ -1,5 +1,5 @@
 /**
- * Input sanitization & payment request URI parsing for PSL V3.
+ * Input sanitization & payment request URI parsing for PSL V7.
  * Keeps user-supplied strings clean and blocks unexpected schemes or oversized amounts.
  */
 

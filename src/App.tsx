@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { AccessibilityModal } from './components/AccessibilityModal';
 import { AIGuardianAssistant } from './components/AIGuardianAssistant';
+import { FeedbackWidget } from './components/FeedbackWidget';
+import { FirstRunModal } from './components/FirstRunModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { HelpCenterModal } from './components/HelpCenterModal';
 import { Layout } from './components/Layout';
@@ -82,6 +84,29 @@ const HealthMutualAid = lazy(() =>
 const CivilizationAnalytics = lazy(() =>
   import('./modules/CivilizationAnalytics').then((m) => ({ default: m.CivilizationAnalytics }))
 );
+const OpenProtocol = lazy(() =>
+  import('./modules/OpenProtocol').then((m) => ({ default: m.OpenProtocol }))
+);
+const PluginMarketplace = lazy(() =>
+  import('./modules/PluginMarketplace').then((m) => ({ default: m.PluginMarketplace }))
+);
+const InteroperabilityManifesto = lazy(() =>
+  import('./modules/InteroperabilityManifesto').then((m) => ({
+    default: m.InteroperabilityManifesto,
+  }))
+);
+const SafetyCenter = lazy(() =>
+  import('./modules/SafetyCenter').then((m) => ({ default: m.SafetyCenter }))
+);
+const OfflineSyncCenter = lazy(() =>
+  import('./modules/OfflineSyncCenter').then((m) => ({ default: m.OfflineSyncCenter }))
+);
+const LaunchReadiness = lazy(() =>
+  import('./modules/LaunchReadiness').then((m) => ({ default: m.LaunchReadiness }))
+);
+const LegalPages = lazy(() =>
+  import('./modules/LegalPages').then((m) => ({ default: m.LegalPages }))
+);
 
 function ModuleSkeleton() {
   return (
@@ -157,6 +182,20 @@ function PSLShell() {
         return <HealthMutualAid />;
       case 'analytics':
         return <CivilizationAnalytics />;
+      case 'protocol':
+        return <OpenProtocol />;
+      case 'plugins':
+        return <PluginMarketplace />;
+      case 'manifesto':
+        return <InteroperabilityManifesto />;
+      case 'safety':
+        return <SafetyCenter />;
+      case 'sync':
+        return <OfflineSyncCenter />;
+      case 'readiness':
+        return <LaunchReadiness />;
+      case 'legal':
+        return <LegalPages />;
       case 'admin':
         return <AdminConsole />;
       default:
@@ -186,6 +225,8 @@ function PSLShell() {
       <HelpCenterModal />
       <AccessibilityModal />
       <OnboardingModal />
+      <FirstRunModal />
+      <FeedbackWidget />
       <AIGuardianAssistant />
       <ToastHost />
     </div>

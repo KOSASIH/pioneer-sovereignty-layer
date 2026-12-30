@@ -36,7 +36,19 @@ import {
   INITIAL_ORACLE_ITEMS,
   INITIAL_ORACLE_REPORTS,
 } from '../data/v5SeedData';
+import {
+  INITIAL_COMMUNITY_PLUGINS,
+  INITIAL_SYNC_LOGS,
+  INITIAL_WEBHOOK_LOGS,
+  PROTOCOL_EVENT_TYPES,
+} from '../data/v6SeedData';
+import {
+  INITIAL_FAMILY_MEMBERS,
+  INITIAL_FEEDBACK_ITEMS,
+  INITIAL_MODERATION_HISTORY,
+} from '../data/v7SeedData';
 import { computeCreditLimit, evaluateOraclePrice } from '../services/intelligenceService';
+import { generateDemoApiKeyString } from '../services/protocolService';
 import { syncScamReportToMizan, verifyPioneerWithMizan } from '../services/mizanService';
 import {
   authenticateWithPi,
@@ -105,6 +117,16 @@ import {
   OracleItem,
   OracleReport,
   StockPlanItem,
+  CommunityPlugin,
+  DemoApiKey,
+  FederationSyncEntry,
+  ProtocolEventType,
+  WebhookDeliveryLog,
+  FamilyMember,
+  FeedbackEntry,
+  ModerationDecision,
+  ModerationItemType,
+  ReadinessProgress,
 } from '../types';
 
 const STORAGE_KEY = 'psl_mizan_v2_state';
@@ -231,6 +253,24 @@ interface PersistedState {
   healthFundPi: number;
   healthDisbursements: HealthDisbursement[];
   landRecords: LandCarbonRecord[];
+  // V6 Open Protocol state
+  demoApiKeys: DemoApiKey[];
+  apiRequestsToday: number;
+  subscribedEvents: ProtocolEventType[];
+  webhookLogs: WebhookDeliveryLog[];
+  syncLogs: FederationSyncEntry[];
+  communityPlugins: CommunityPlugin[];
+  installedPluginIds: string[];
+  // V7 Trustworthy Launch state
+  firstRunDone: boolean;
+  guestMode: boolean;
+  nearestHub: string;
+  readinessSteps: ReadinessProgress;
+  familyMembers: FamilyMember[];
+  moderationHistory: ModerationDecision[];
+  feedbackItems: FeedbackEntry[];
+  lastBackupAt: string | null;
+  lastSyncAt: string | null;
 }
 
 const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
@@ -238,6 +278,15 @@ const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
   highContrast: false,
   reduceMotion: false,
   dataSaver: false,
+  elderMode: false,
+};
+
+const DEFAULT_READINESS_STEPS: ReadinessProgress = {
+  checkedTrust: false,
+  triedScamChecker: false,
+  viewedHub: false,
+  openedShop: false,
+  readSafetyRules: false,
 };
 
 const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
@@ -246,7 +295,7 @@ const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
     timestamp: '2026-12-29 08:15',
     actor: '@deden.luragung',
     actionType: 'auth',
-    action: 'Initialized PSL V5 session in Demo Mode',
+    action: 'Initialized PSL V7 session in Demo Mode',
     mode: 'demo',
     syncStatus: 'synced',
   },
@@ -321,6 +370,24 @@ function createInitialState(): PersistedState {
     healthFundPi: 385.5,
     healthDisbursements: INITIAL_HEALTH_DISBURSEMENTS,
     landRecords: INITIAL_LAND_RECORDS,
+    // V6 defaults
+    demoApiKeys: [],
+    apiRequestsToday: 148,
+    subscribedEvents: ['trust.updated', 'payment.settled', 'scam.reported'],
+    webhookLogs: INITIAL_WEBHOOK_LOGS,
+    syncLogs: INITIAL_SYNC_LOGS,
+    communityPlugins: INITIAL_COMMUNITY_PLUGINS,
+    installedPluginIds: ['plg-warung-pos'],
+    // V7 defaults
+    firstRunDone: false,
+    guestMode: false,
+    nearestHub: 'Luragung',
+    readinessSteps: DEFAULT_READINESS_STEPS,
+    familyMembers: INITIAL_FAMILY_MEMBERS,
+    moderationHistory: INITIAL_MODERATION_HISTORY,
+    feedbackItems: INITIAL_FEEDBACK_ITEMS,
+    lastBackupAt: null,
+    lastSyncAt: '2026-12-30 09:45',
   };
 }
 
@@ -406,6 +473,39 @@ function loadInitialState(): PersistedState {
         Array.isArray(parsed.landRecords) && parsed.landRecords.length > 0
           ? parsed.landRecords
           : defaults.landRecords,
+      // V5 -> V6 safe migration guards (preserves existing V1-V5 progress)
+      demoApiKeys: Array.isArray(parsed.demoApiKeys) ? parsed.demoApiKeys : defaults.demoApiKeys,
+      apiRequestsToday:
+        typeof parsed.apiRequestsToday === 'number' && Number.isFinite(parsed.apiRequestsToday)
+          ? parsed.apiRequestsToday
+          : defaults.apiRequestsToday,
+      subscribedEvents: Array.isArray(parsed.subscribedEvents)
+        ? parsed.subscribedEvents
+        : defaults.subscribedEvents,
+      webhookLogs: Array.isArray(parsed.webhookLogs) ? parsed.webhookLogs : defaults.webhookLogs,
+      syncLogs:
+        Array.isArray(parsed.syncLogs) && parsed.syncLogs.length > 0
+          ? parsed.syncLogs
+          : defaults.syncLogs,
+      communityPlugins:
+        Array.isArray(parsed.communityPlugins) && parsed.communityPlugins.length > 0
+          ? parsed.communityPlugins
+          : defaults.communityPlugins,
+      installedPluginIds: Array.isArray(parsed.installedPluginIds)
+        ? parsed.installedPluginIds
+        : defaults.installedPluginIds,
+      // V6 -> V7 safe migration guards (preserves existing V1-V6 progress)
+      firstRunDone: Boolean(parsed.firstRunDone),
+      guestMode: Boolean(parsed.guestMode),
+      nearestHub: typeof parsed.nearestHub === 'string' && parsed.nearestHub ? parsed.nearestHub : 'Luragung',
+      readinessSteps: { ...DEFAULT_READINESS_STEPS, ...(parsed.readinessSteps ?? {}) },
+      familyMembers: Array.isArray(parsed.familyMembers) ? parsed.familyMembers : defaults.familyMembers,
+      moderationHistory: Array.isArray(parsed.moderationHistory)
+        ? parsed.moderationHistory
+        : defaults.moderationHistory,
+      feedbackItems: Array.isArray(parsed.feedbackItems) ? parsed.feedbackItems : defaults.feedbackItems,
+      lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : null,
+      lastSyncAt: typeof parsed.lastSyncAt === 'string' ? parsed.lastSyncAt : defaults.lastSyncAt,
       scamReports: (parsed.scamReports ?? defaults.scamReports).map((r) => ({
         ...r,
         vaultSyncStatus: r.vaultSyncStatus ?? 'synced',
@@ -570,13 +670,55 @@ interface PSLContextValue extends PersistedState {
     treesPlanted: number;
     harvestYieldLabel: string;
   }) => void;
+  // V6 Open Protocol actions
+  generateDemoApiKey: (label: string) => DemoApiKey;
+  revokeDemoApiKey: (id: string) => void;
+  recordApiCall: (activeKeyId?: string) => void;
+  toggleWebhookEvent: (eventType: ProtocolEventType) => void;
+  simulateWebhookDelivery: (eventType: ProtocolEventType, targetUrl?: string) => void;
+  triggerFederationSync: (scenario: 'lagos_scam' | 'cirebon_price' | 'manila_trust') => void;
+  installPlugin: (pluginId: string) => void;
+  uninstallPlugin: (pluginId: string) => void;
+  submitCommunityPlugin: (input: {
+    name: string;
+    category: CommunityPlugin['category'];
+    description: string;
+    permissions: string[];
+  }) => void;
+  logIdentityAction: (kind: 'export' | 'import', detail: string) => void;
+  // V7 Trustworthy Launch actions
+  completeFirstRun: (input: {
+    role: UserRole;
+    guest: boolean;
+    language: Language;
+    hub: string;
+    dataSaver: boolean;
+  }) => void;
+  exitGuestMode: () => void;
+  markReadinessStep: (step: keyof ReadinessProgress) => void;
+  addFamilyMember: (username: string, name: string, hub: string) => void;
+  removeFamilyMember: (id: string) => void;
+  simulateFamilyAlert: (id: string) => void;
+  resolveModerationItem: (input: {
+    itemId: string;
+    itemType: ModerationItemType;
+    title: string;
+    targetHandle?: string;
+    decision: 'Approved' | 'Rejected' | 'Needs Info';
+    reason: string;
+  }) => void;
+  buildFullBackupJson: () => string;
+  markBackupExported: () => void;
+  restoreFullBackupJson: (rawJson: string) => { ok: boolean; error?: string };
+  submitFeedback: (kind: FeedbackEntry['kind'], message: string) => FeedbackEntry;
+  requireConnectedForAction: (actionLabelId: string, actionLabelEn: string) => boolean;
 }
 
 const PSLContext = createContext<PSLContextValue | null>(null);
 
 const DEFAULT_HEALTH: BackendHealth = {
   ok: true,
-  version: 'PSL V5',
+  version: 'PSL V7',
   mode: 'demo',
   env: {
     PI_API_KEY: false,
@@ -755,6 +897,28 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
       setIsModuleSwitching(true);
       window.setTimeout(() => setIsModuleSwitching(false), 180);
       return module;
+    });
+    // Track V7 onboarding readiness checklist steps naturally
+    setState((prev) => {
+      const nextSteps = { ...prev.readinessSteps };
+      let changed = false;
+      if ((module === 'passport' || module === 'vault') && !nextSteps.checkedTrust) {
+        nextSteps.checkedTrust = true;
+        changed = true;
+      }
+      if (module === 'federation' && !nextSteps.viewedHub) {
+        nextSteps.viewedHub = true;
+        changed = true;
+      }
+      if ((module === 'shop-kit' || module === 'shop-ai') && !nextSteps.openedShop) {
+        nextSteps.openedShop = true;
+        changed = true;
+      }
+      if (module === 'safety' && !nextSteps.readSafetyRules) {
+        nextSteps.readSafetyRules = true;
+        changed = true;
+      }
+      return changed ? { ...prev, readinessSteps: nextSteps } : prev;
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -1064,6 +1228,8 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
     const processNext = () => {
       if (step >= tasks.length) {
         setIsSyncingQueue(false);
+        const ts = new Date().toISOString().slice(0, 16).replace('T', ' ');
+        setState((prev) => ({ ...prev, lastSyncAt: ts }));
         setState((prev) => ({
           ...prev,
           meshNodes: prev.meshNodes.map((n) => ({ ...n, queuedCount: 0 })),
@@ -2109,6 +2275,7 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
     root.classList.toggle('psl-high-contrast', state.accessibility.highContrast);
     root.classList.toggle('psl-reduce-motion', state.accessibility.reduceMotion);
     root.classList.toggle('psl-data-saver', state.accessibility.dataSaver);
+    root.classList.toggle('psl-elder-mode', Boolean(state.accessibility.elderMode));
     root.classList.toggle('psl-emergency', state.emergencyMode);
   }, [state.accessibility, state.emergencyMode]);
 
@@ -3398,6 +3565,617 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
     [appendAuditLog, currentPioneer.handle, currentPioneer.name, pushPassportEntry, pushToast]
   );
 
+  // ---------- V6 OPEN PROTOCOL ACTIONS ----------
+
+  const generateDemoApiKey = useCallback(
+    (label: string): DemoApiKey => {
+      const entry: DemoApiKey = {
+        id: `dk-${Date.now()}`,
+        key: generateDemoApiKeyString(),
+        label: sanitizeText(label, 50) || 'Browser Sandbox Key',
+        createdAt: new Date().toISOString().slice(0, 10),
+        usageCount: 0,
+        revoked: false,
+      };
+      setState((prev) => ({
+        ...prev,
+        demoApiKeys: [entry, ...prev.demoApiKeys],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'protocol',
+        action: `Generated local DEMO API key "${entry.label}" (browser only, never production)`,
+      });
+      pushToast(
+        tr(langRef.current, 'DEMO KEY dibuat lokal', 'DEMO KEY created locally'),
+        entry.label,
+        'cyan'
+      );
+      return entry;
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
+  const revokeDemoApiKey = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        demoApiKeys: prev.demoApiKeys.map((k) => (k.id === id ? { ...k, revoked: true } : k)),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'protocol',
+        action: `Revoked DEMO API key ${id}`,
+      });
+      pushToast(
+        tr(langRef.current, 'DEMO KEY dicabut', 'DEMO KEY revoked'),
+        undefined,
+        'gold'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
+  const recordApiCall = useCallback((activeKeyId?: string) => {
+    setState((prev) => ({
+      ...prev,
+      apiRequestsToday: prev.apiRequestsToday + 1,
+      demoApiKeys: activeKeyId
+        ? prev.demoApiKeys.map((k) =>
+            k.id === activeKeyId && !k.revoked ? { ...k, usageCount: k.usageCount + 1 } : k
+          )
+        : prev.demoApiKeys,
+    }));
+  }, []);
+
+  const toggleWebhookEvent = useCallback((eventType: ProtocolEventType) => {
+    setState((prev) => ({
+      ...prev,
+      subscribedEvents: prev.subscribedEvents.includes(eventType)
+        ? prev.subscribedEvents.filter((e) => e !== eventType)
+        : [...prev.subscribedEvents, eventType],
+    }));
+  }, []);
+
+  const simulateWebhookDelivery = useCallback(
+    (eventType: ProtocolEventType, targetUrl = 'https://demo-shop.local/hooks/psl') => {
+      const def = PROTOCOL_EVENT_TYPES.find((e) => e.type === eventType) ?? PROTOCOL_EVENT_TYPES[0];
+      const willRetry = Math.random() < 0.25;
+      const log: WebhookDeliveryLog = {
+        id: `wh-${Date.now()}`,
+        eventType,
+        targetUrl: sanitizeText(targetUrl, 120) || 'https://demo-shop.local/hooks/psl',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        status: willRetry ? 'retrying' : 'delivered',
+        statusCode: willRetry ? 503 : 200,
+        attempt: willRetry ? 2 : 1,
+        payload: {
+          ...def.samplePayload,
+          dispatchedAt: new Date().toISOString(),
+        },
+      };
+      setState((prev) => ({
+        ...prev,
+        webhookLogs: [log, ...prev.webhookLogs].slice(0, 20),
+      }));
+      pushToast(
+        willRetry
+          ? tr(langRef.current, `Webhook ${eventType} diulang (503)`, `Webhook ${eventType} retrying (503)`)
+          : tr(langRef.current, `Webhook ${eventType} terkirim (200)`, `Webhook ${eventType} delivered (200)`),
+        log.targetUrl,
+        willRetry ? 'gold' : 'emerald'
+      );
+    },
+    [pushToast]
+  );
+
+  const triggerFederationSync = useCallback(
+    (scenario: 'lagos_scam' | 'cirebon_price' | 'manila_trust') => {
+      const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const entry: FederationSyncEntry =
+        scenario === 'lagos_scam'
+          ? {
+              id: `sync-${Date.now()}`,
+              timestamp: ts,
+              sourceHub: 'Lagos',
+              targetHub: 'Luragung',
+              payloadType: 'scam.alert',
+              summaryId: 'Peringatan penipuan dari Lagos (@fake_yield_ng) disinkronkan ke Guardian Luragung.',
+              summaryEn: 'Scam alert from Lagos (@fake_yield_ng) synced to Luragung Guardians.',
+              status: 'verified',
+            }
+          : scenario === 'cirebon_price'
+          ? {
+              id: `sync-${Date.now()}`,
+              timestamp: ts,
+              sourceHub: 'Cirebon',
+              targetHub: 'Luragung',
+              payloadType: 'price.update',
+              summaryId: 'Lonjakan harga telur di Cirebon disinkronkan — kepercayaan Oracle diperbarui.',
+              summaryEn: 'Egg price spike in Cirebon synced — Oracle confidence updated.',
+              status: 'verified',
+            }
+          : {
+              id: `sync-${Date.now()}`,
+              timestamp: ts,
+              sourceHub: 'Manila',
+              targetHub: 'Kuningan',
+              payloadType: 'trust.delta',
+              summaryId: 'Verifikasi lintas hub Manila meningkatkan konsistensi reputasi Kuningan.',
+              summaryEn: 'Cross-hub Manila verification confirmed Kuningan trust delta.',
+              status: 'verified',
+            };
+
+      setState((prev) => ({
+        ...prev,
+        syncLogs: [entry, ...prev.syncLogs].slice(0, 18),
+        oracleItems:
+          scenario === 'cirebon_price'
+            ? prev.oracleItems.map((item) =>
+                item.id === 'telur'
+                  ? {
+                      ...item,
+                      hubPrices: item.hubPrices.map((hp) =>
+                        hp.hub === 'Cirebon'
+                          ? {
+                              ...hp,
+                              sourceCount: hp.sourceCount + 2,
+                              confidence: 'High' as const,
+                              updatedAt: 'Just now (Synced)',
+                            }
+                          : hp
+                      ),
+                    }
+                  : item
+              )
+            : prev.oracleItems,
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'federation',
+        action: `Mesh sync ${entry.sourceHub} -> ${entry.targetHub} (${entry.payloadType}) verified`,
+      });
+      pushToast(
+        tr(langRef.current, `Sinkron Hub: ${entry.sourceHub} -> ${entry.targetHub}`, `Hub Sync: ${entry.sourceHub} -> ${entry.targetHub}`),
+        langRef.current === 'id' ? entry.summaryId : entry.summaryEn,
+        scenario === 'lagos_scam' ? 'rose' : 'cyan'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
+  const installPlugin = useCallback(
+    (pluginId: string) => {
+      const target = state.communityPlugins.find((p) => p.id === pluginId);
+      if (!target || state.installedPluginIds.includes(pluginId)) return;
+      setState((prev) => ({
+        ...prev,
+        installedPluginIds: [...prev.installedPluginIds, pluginId],
+        communityPlugins: prev.communityPlugins.map((p) =>
+          p.id === pluginId ? { ...p, installs: p.installs + 1 } : p
+        ),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'plugin',
+        action: `Installed community plugin "${target.name}" (no passphrase access granted)`,
+      });
+      pushToast(
+        tr(langRef.current, 'Plugin dipasang (tanpa akses passphrase)', 'Plugin installed (no passphrase access)'),
+        target.name,
+        'emerald'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast, state.communityPlugins, state.installedPluginIds]
+  );
+
+  const uninstallPlugin = useCallback(
+    (pluginId: string) => {
+      const target = state.communityPlugins.find((p) => p.id === pluginId);
+      setState((prev) => ({
+        ...prev,
+        installedPluginIds: prev.installedPluginIds.filter((id) => id !== pluginId),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'plugin',
+        action: `Removed community plugin "${target?.name ?? pluginId}"`,
+      });
+    },
+    [appendAuditLog, currentPioneer.handle, state.communityPlugins]
+  );
+
+  const submitCommunityPlugin = useCallback(
+    (input: {
+      name: string;
+      category: CommunityPlugin['category'];
+      description: string;
+      permissions: string[];
+    }) => {
+      const cleanName = sanitizeText(input.name, 60) || 'Community Plugin';
+      const plugin: CommunityPlugin = {
+        id: `plg-${Date.now()}`,
+        name: cleanName,
+        builderName: currentPioneer.name,
+        builderHandle: currentPioneer.handle,
+        hub: currentPioneer.location.split(',')[0] || 'Luragung',
+        category: input.category,
+        descriptionId: sanitizeText(input.description, 200) || 'Plugin buatan komunitas PSL.',
+        descriptionEn: sanitizeText(input.description, 200) || 'Community-built PSL plugin.',
+        installs: 0,
+        trustRequirement: 500,
+        permissions:
+          input.permissions.length > 0 ? input.permissions : ['Read public hub directory'],
+        reviewStatus: 'Guardian Review',
+        version: '0.1.0',
+      };
+      setState((prev) => ({
+        ...prev,
+        communityPlugins: [plugin, ...prev.communityPlugins],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'plugin',
+        action: `Submitted plugin "${cleanName}" for Guardian review (no passphrase permission allowed)`,
+      });
+      pushToast(
+        tr(langRef.current, 'Plugin dikirim ke tinjauan Guardian', 'Plugin submitted for Guardian review'),
+        cleanName,
+        'cyan'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, currentPioneer.location, currentPioneer.name, pushToast]
+  );
+
+  const logIdentityAction = useCallback(
+    (kind: 'export' | 'import', detail: string) => {
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'identity',
+        action: `${kind === 'export' ? 'Exported' : 'Verified imported'} portable identity credential: ${sanitizeText(detail, 100)}`,
+      });
+    },
+    [appendAuditLog, currentPioneer.handle]
+  );
+
+  // ---------- V7 TRUSTWORTHY LAUNCH ACTIONS ----------
+
+  const completeFirstRun = useCallback(
+    (input: { role: UserRole; guest: boolean; language: Language; hub: string; dataSaver: boolean }) => {
+      setState((prev) => ({
+        ...prev,
+        firstRunDone: true,
+        guestMode: input.guest,
+        userRole: input.role,
+        language: input.language,
+        nearestHub: input.hub || 'Luragung',
+        accessibility: { ...prev.accessibility, dataSaver: input.dataSaver },
+      }));
+      appendAuditLog({
+        actor: input.guest ? 'guest' : currentPioneer.handle,
+        actionType: 'auth',
+        action: `Completed PSL V7 first run (${input.guest ? 'Guest Mode' : input.role}) · Hub ${input.hub}`,
+      });
+      pushToast(
+        input.guest
+          ? tr(input.language, 'Mode Tamu aktif', 'Guest Mode active')
+          : tr(input.language, 'Selamat datang di PSL V7', 'Welcome to PSL V7'),
+        input.guest
+          ? tr(input.language, 'Jelajahi semua fitur secara aman tanpa memindahkan Pi.', 'Explore everything safely read-only.')
+          : `${tr(input.language, 'Hub terdekat:', 'Nearest hub:')} ${input.hub}`,
+        input.guest ? 'gold' : 'emerald'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
+  const exitGuestMode = useCallback(() => {
+    setState((prev) => ({ ...prev, guestMode: false }));
+    appendAuditLog({
+      actor: currentPioneer.handle,
+      actionType: 'auth',
+      action: `Exited Guest Mode and connected profile ${currentPioneer.handle} (Demo)`,
+    });
+    pushToast(
+      tr(langRef.current, 'Profil Demo terhubung', 'Demo profile connected'),
+      tr(langRef.current, 'Sekarang Anda bisa mencoba semua aksi transaksi demo.', 'All demo actions are now unlocked.'),
+      'emerald'
+    );
+  }, [appendAuditLog, currentPioneer.handle, pushToast]);
+
+  const markReadinessStep = useCallback((step: keyof ReadinessProgress) => {
+    setState((prev) => {
+      if (prev.readinessSteps[step]) return prev;
+      return {
+        ...prev,
+        readinessSteps: { ...prev.readinessSteps, [step]: true },
+      };
+    });
+  }, []);
+
+  const requireConnectedForAction = useCallback(
+    (actionLabelId: string, actionLabelEn: string) => {
+      if (!state.guestMode) return true;
+      pushToast(
+        tr(langRef.current, 'Mode Tamu — belum terhubung', 'Guest Mode — not connected'),
+        tr(
+          langRef.current,
+          `Hubungkan akun terlebih dahulu untuk ${actionLabelId}.`,
+          `Connect your profile first to ${actionLabelEn}.`
+        ),
+        'gold'
+      );
+      return false;
+    },
+    [pushToast, state.guestMode]
+  );
+
+  const addFamilyMember = useCallback(
+    (username: string, name: string, hub: string) => {
+      const cleanHandle = sanitizeHandle(username);
+      if (!cleanHandle) return;
+      const member: FamilyMember = {
+        id: `fam-${Date.now()}`,
+        username: cleanHandle,
+        name: sanitizeText(name, 60) || cleanHandle.replace(/^@/, ''),
+        hub: sanitizeText(hub, 40) || state.nearestHub,
+        alertsCount: 0,
+        addedAt: new Date().toISOString().slice(0, 10),
+      };
+      setState((prev) => ({
+        ...prev,
+        familyMembers: [member, ...prev.familyMembers],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'safety',
+        action: `Added family member ${cleanHandle} to Family Protection Mode`,
+      });
+      pushToast(
+        tr(langRef.current, 'Anggota keluarga ditambahkan', 'Family member added'),
+        `${member.name} (${member.username})`,
+        'cyan'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast, state.nearestHub]
+  );
+
+  const removeFamilyMember = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      familyMembers: prev.familyMembers.filter((m) => m.id !== id),
+    }));
+  }, []);
+
+  const simulateFamilyAlert = useCallback(
+    (id: string) => {
+      const target = state.familyMembers.find((m) => m.id === id);
+      if (!target) return;
+      setState((prev) => ({
+        ...prev,
+        familyMembers: prev.familyMembers.map((m) =>
+          m.id === id
+            ? {
+                ...m,
+                alertsCount: m.alertsCount + 1,
+                lastAlertId: 'Peringatan simulasi: tawaran "titip Pi bunga 30%" terdeteksi dan diblokir.',
+                lastAlertEn: 'Simulated alert: suspicious "30% return Pi deposit" offer flagged.',
+              }
+            : m
+        ),
+      }));
+      appendAuditLog({
+        actor: '@mizan.shield',
+        actionType: 'safety',
+        action: `Simulated family protection alert for ${target.username}`,
+      });
+      pushToast(
+        tr(langRef.current, 'Peringatan Perlindungan Keluarga', 'Family Protection Alert'),
+        `${target.name}: ${tr(langRef.current, 'tawaran mencurigakan terdeteksi (simulasi).', 'suspicious offer detected (simulated).')}`,
+        'rose'
+      );
+    },
+    [appendAuditLog, pushToast, state.familyMembers]
+  );
+
+  const resolveModerationItem = useCallback(
+    (input: {
+      itemId: string;
+      itemType: ModerationItemType;
+      title: string;
+      targetHandle?: string;
+      decision: 'Approved' | 'Rejected' | 'Needs Info';
+      reason: string;
+    }) => {
+      const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      const entry: ModerationDecision = {
+        id: `mod-${Date.now()}`,
+        itemId: input.itemId,
+        itemType: input.itemType,
+        title: input.title,
+        decision: input.decision,
+        reason: sanitizeText(input.reason, 180) || 'Diputuskan oleh Guardian hub.',
+        decidedBy: currentPioneer.handle,
+        decidedAt: nowStr,
+      };
+      setState((prev) => {
+        let nextReports = prev.scamReports;
+        let nextPlugins = prev.communityPlugins;
+        let nextShops = prev.onboardedShops;
+        let nextInvites = prev.ambassadorInvites;
+        let nextPioneers = prev.pioneers;
+
+        if (input.itemType === 'scam_report') {
+          const nextStatus: ScamReport['status'] =
+            input.decision === 'Approved' ? 'Resolved' : input.decision === 'Rejected' ? 'Dismissed' : 'Open';
+          nextReports = prev.scamReports.map((r) =>
+            r.id === input.itemId ? { ...r, status: nextStatus } : r
+          );
+          if (input.targetHandle && input.decision === 'Approved') {
+            nextPioneers = prev.pioneers.map((p) =>
+              p.handle.toLowerCase() === input.targetHandle!.toLowerCase()
+                ? recalcPioneer({ ...p, scamReportsAgainst: p.scamReportsAgainst + 1 })
+                : p
+            );
+          } else if (input.targetHandle && input.decision === 'Rejected') {
+            nextPioneers = prev.pioneers.map((p) =>
+              p.handle.toLowerCase() === input.targetHandle!.toLowerCase()
+                ? recalcPioneer({ ...p, scamReportsAgainst: Math.max(0, p.scamReportsAgainst - 1) })
+                : p
+            );
+          }
+        } else if (input.itemType === 'plugin') {
+          nextPlugins = prev.communityPlugins.map((plg) =>
+            plg.id === input.itemId
+              ? {
+                  ...plg,
+                  reviewStatus:
+                    input.decision === 'Approved'
+                      ? 'Approved'
+                      : input.decision === 'Rejected'
+                      ? 'Submitted'
+                      : 'Guardian Review',
+                }
+              : plg
+          );
+        } else if (input.itemType === 'shop') {
+          nextShops = prev.onboardedShops.map((sh) =>
+            sh.id === input.itemId
+              ? {
+                  ...sh,
+                  verificationBadge:
+                    input.decision === 'Approved' ? 'MIZAN Verified' : sh.verificationBadge,
+                }
+              : sh
+          );
+        } else if (input.itemType === 'ambassador') {
+          nextInvites = prev.ambassadorInvites.map((inv) =>
+            inv.id === input.itemId && input.decision === 'Approved'
+              ? { ...inv, status: 'verified_trade' }
+              : inv
+          );
+        }
+
+        return {
+          ...prev,
+          scamReports: nextReports,
+          communityPlugins: nextPlugins,
+          onboardedShops: nextShops,
+          ambassadorInvites: nextInvites,
+          pioneers: nextPioneers,
+          moderationHistory: [entry, ...prev.moderationHistory].slice(0, 40),
+        };
+      });
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'moderation',
+        action: `[${input.decision}] ${input.title} — ${entry.reason}`,
+      });
+      pushToast(
+        tr(langRef.current, 'Keputusan moderasi disimpan', 'Moderation decision saved'),
+        `${input.decision}: ${input.title}`,
+        input.decision === 'Approved' ? 'emerald' : input.decision === 'Rejected' ? 'rose' : 'gold'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
+  const buildFullBackupJson = useCallback(() => {
+    const backup = {
+      app: 'PSL V7',
+      schemaVersion: 7,
+      exportedAt: new Date().toISOString(),
+      mode: 'demo',
+      data: state,
+    };
+    return JSON.stringify(backup, null, 2);
+  }, [state]);
+
+  const markBackupExported = useCallback(() => {
+    const ts = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    setState((prev) => ({ ...prev, lastBackupAt: ts }));
+    appendAuditLog({
+      actor: currentPioneer.handle,
+      actionType: 'backup',
+      action: 'Exported full local Data Saya JSON backup',
+    });
+  }, [appendAuditLog, currentPioneer.handle]);
+
+  const restoreFullBackupJson = useCallback(
+    (rawJson: string): { ok: boolean; error?: string } => {
+      try {
+        const parsed = JSON.parse(rawJson) as { schemaVersion?: number; data?: Partial<PersistedState> };
+        const candidate = parsed?.data && typeof parsed.data === 'object' ? parsed.data : (parsed as Partial<PersistedState>);
+        if (!candidate || typeof candidate.walletBalance !== 'number' || !Array.isArray(candidate.pioneers)) {
+          return {
+            ok: false,
+            error: tr(
+              langRef.current,
+              'File JSON tidak sesuai format cadangan PSL.',
+              'JSON file does not match PSL backup format.'
+            ),
+          };
+        }
+        const defaults = createInitialState();
+        const restored: PersistedState = {
+          ...defaults,
+          ...candidate,
+          accessibility: { ...DEFAULT_ACCESSIBILITY, ...(candidate.accessibility ?? {}) },
+          readinessSteps: { ...DEFAULT_READINESS_STEPS, ...(candidate.readinessSteps ?? {}) },
+          pioneers: candidate.pioneers.map(recalcPioneer),
+        };
+        setState(restored);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
+        appendAuditLog({
+          actor: currentPioneer.handle,
+          actionType: 'backup',
+          action: 'Restored full local state from JSON backup',
+        });
+        pushToast(
+          tr(langRef.current, 'Data berhasil dipulihkan', 'Backup restored successfully'),
+          tr(langRef.current, 'Semua catatan lokal telah diperbarui.', 'All local records have been updated.'),
+          'emerald'
+        );
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error: tr(langRef.current, 'Teks JSON tidak valid atau rusak.', 'Invalid or corrupted JSON.'),
+        };
+      }
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast]
+  );
+
+  const submitFeedback = useCallback(
+    (kind: FeedbackEntry['kind'], message: string): FeedbackEntry => {
+      const entry: FeedbackEntry = {
+        id: `fb-${Date.now()}`,
+        kind,
+        message: sanitizeText(message, 400),
+        status: 'Diterima',
+        createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        version: 'PSL V7',
+      };
+      setState((prev) => ({
+        ...prev,
+        feedbackItems: [entry, ...prev.feedbackItems],
+      }));
+      appendAuditLog({
+        actor: state.guestMode ? 'guest' : currentPioneer.handle,
+        actionType: 'feedback',
+        action: `Submitted ${kind} feedback: ${entry.message.slice(0, 60)}`,
+      });
+      pushToast(
+        tr(langRef.current, 'Masukan diterima', 'Feedback received'),
+        tr(langRef.current, 'Tersimpan di papan komunitas lokal.', 'Saved to local community board.'),
+        'emerald'
+      );
+      return entry;
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast, state.guestMode]
+  );
+
   return (
     <PSLContext.Provider
       value={{
@@ -3497,6 +4275,28 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
         postHealthNeed,
         addHealthDisbursement,
         addLandRecord,
+        generateDemoApiKey,
+        revokeDemoApiKey,
+        recordApiCall,
+        toggleWebhookEvent,
+        simulateWebhookDelivery,
+        triggerFederationSync,
+        installPlugin,
+        uninstallPlugin,
+        submitCommunityPlugin,
+        logIdentityAction,
+        completeFirstRun,
+        exitGuestMode,
+        markReadinessStep,
+        addFamilyMember,
+        removeFamilyMember,
+        simulateFamilyAlert,
+        resolveModerationItem,
+        buildFullBackupJson,
+        markBackupExported,
+        restoreFullBackupJson,
+        submitFeedback,
+        requireConnectedForAction,
       }}
     >
       {children}

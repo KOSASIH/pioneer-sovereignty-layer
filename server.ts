@@ -14,7 +14,7 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '100kb' }));
 
-  // Mount V3 backend API routes
+  // Mount PSL V7 backend API routes
   app.use('/api', apiRouter);
 
   if (!isProd) {
@@ -33,11 +33,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[PSL V3] Server running at http://localhost:${PORT}`);
+    console.log(`[PSL V7] Server running at http://localhost:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('[PSL V3] Failed to start server:', err);
+  console.error('[PSL V7] Failed to start server:', err);
   process.exit(1);
 });

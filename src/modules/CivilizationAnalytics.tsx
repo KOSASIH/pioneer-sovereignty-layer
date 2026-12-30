@@ -63,7 +63,7 @@ export function CivilizationAnalytics() {
 
   const handleExportSummary = async () => {
     const summary = [
-      `PSL V5 Civilization Analytics Summary`,
+      `PSL V7 Civilization Analytics Summary`,
       `Hubs: ${federationHubs.length}`,
       `Credit Pool: ${creditPoolPi.toFixed(1)} Pi | Repaid Rate: ${repaymentRate}%`,
       `Deliveries Confirmed: ${confirmedDeliveries}/${deliveries.length}`,

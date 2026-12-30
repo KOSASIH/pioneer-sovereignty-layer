@@ -1,14 +1,20 @@
 import {
   Activity,
   ArrowRight,
+  CheckCircle2,
+  Circle,
   Globe2,
+  HeartHandshake,
   Landmark,
+  LifeBuoy,
   MapPin,
   Share2,
+  ShieldAlert,
   ShieldCheck,
   Store,
   TrendingUp,
   Users,
+  Wallet,
   Wifi,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -49,8 +55,107 @@ export function CommandCenter() {
     forecasts,
     stockPlan,
     addForecastToStockPlan,
+    readinessSteps,
+    updateAccessibility,
+    setWalletModalOpen,
+    walletBalance,
   } = usePSL();
   const [selectedCity, setSelectedCity] = useState<GlobeCity>(GLOBE_CITIES[0]);
+
+  // V7 Elder Mode (Mode Lansia): Simplified high-contrast home with 4 large actions
+  if (accessibility.elderMode) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6 py-4">
+        <div className="rounded-2xl border-2 border-white/60 bg-[#080c14] p-6 text-center sm:p-8">
+          <p className="font-mono-tabular text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
+            PSL V7 · MODE LANSIA AKTIF
+          </p>
+          <h1 className="mt-2 font-display text-3xl font-bold text-white sm:text-4xl">
+            {tr(language, 'Pilih Bantuan Utama', 'Choose a Simple Action')}
+          </h1>
+          <p className="mt-2 text-base text-slate-200">
+            {tr(
+              language,
+              'Tampilan disederhanakan agar mudah dibaca dan aman dipakai.',
+              'Simplified high-contrast view for calm, easy navigation.'
+            )}
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setActiveModule('safety')}
+            className="flex min-h-[140px] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-rose-400 bg-rose-950/60 p-6 text-center text-white transition hover:bg-rose-900/70"
+          >
+            <ShieldAlert className="h-10 w-10 text-rose-300" />
+            <span className="font-display text-2xl font-bold">
+              {tr(language, 'Cek Penipuan', 'Check Scam')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveModule('shop-ai')}
+            className="flex min-h-[140px] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-amber-400 bg-amber-950/50 p-6 text-center text-white transition hover:bg-amber-900/60"
+          >
+            <Store className="h-10 w-10 text-amber-300" />
+            <span className="font-display text-2xl font-bold">
+              {tr(language, 'Warung Terdekat', 'Nearby Shop')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setWalletModalOpen(true)}
+            className="flex min-h-[140px] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-emerald-400 bg-emerald-950/50 p-6 text-center text-white transition hover:bg-emerald-900/60"
+          >
+            <Wallet className="h-10 w-10 text-emerald-300" />
+            <span className="font-display text-2xl font-bold">
+              {tr(language, 'Saldo Saya', 'My Balance')}
+            </span>
+            <span className="font-mono-tabular text-lg font-bold text-emerald-200">
+              {walletBalance.toFixed(1)} Pi (Demo)
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveModule('guardians')}
+            className="flex min-h-[140px] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-cyan-400 bg-cyan-950/50 p-6 text-center text-white transition hover:bg-cyan-900/60"
+          >
+            <LifeBuoy className="h-10 w-10 text-cyan-300" />
+            <span className="font-display text-2xl font-bold">
+              {tr(language, 'Minta Bantuan Guardian', 'Ask Guardian')}
+            </span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => updateAccessibility({ elderMode: false })}
+          className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border-2 border-white/40 bg-black px-5 text-base font-bold text-white hover:bg-slate-900"
+        >
+          <HeartHandshake className="h-5 w-5 text-cyan-300" />
+          {tr(language, 'Keluar dari Mode Lansia', 'Exit Elder Mode')}
+        </button>
+      </div>
+    );
+  }
+
+  const checklistItems: Array<{
+    key: keyof typeof readinessSteps;
+    labelId: string;
+    labelEn: string;
+    target: ModuleId;
+  }> = [
+    { key: 'checkedTrust', labelId: 'Cek skor kepercayaan', labelEn: 'Check trust score', target: 'passport' },
+    { key: 'triedScamChecker', labelId: 'Coba Cek Penipuan', labelEn: 'Try scam checker', target: 'safety' },
+    { key: 'viewedHub', labelId: 'Lihat hub terdekat', labelEn: 'View nearest hub', target: 'federation' },
+    { key: 'openedShop', labelId: 'Buka warung Pi', labelEn: 'Open a shop', target: 'shop-kit' },
+    { key: 'readSafetyRules', labelId: 'Baca aturan keselamatan', labelEn: 'Read safety rules', target: 'safety' },
+  ];
+  const checklistDoneCount = checklistItems.filter((i) => readinessSteps[i.key]).length;
 
   const verifiedCount = 58420 + pioneers.filter((p) => p.kycStatus === 'Verified').length;
   const activeShops = 2631;
@@ -204,6 +309,47 @@ export function CommandCenter() {
               })}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* V7 5-Step Progress Checklist */}
+      <section className="psl-panel-cyan rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-mono-tabular text-[11px] uppercase tracking-[0.18em] text-cyan-300">
+              PSL V7 · {tr(language, 'Langkah Pemula', 'Getting Started')}
+            </p>
+            <h2 className="font-display text-lg font-bold text-white sm:text-xl">
+              {tr(language, 'Siap Jadi Pioneer Berdaulat', 'Ready to Be a Sovereign Pioneer')}
+            </h2>
+          </div>
+          <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-3 py-1 font-mono-tabular text-xs font-bold text-cyan-200">
+            {checklistDoneCount}/5
+          </span>
+        </div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          {checklistItems.map((item) => {
+            const done = readinessSteps[item.key];
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActiveModule(item.target)}
+                className={`flex min-h-[46px] items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition ${
+                  done
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-100'
+                    : 'border-white/10 bg-black/30 text-slate-300 hover:border-cyan-400/50 hover:text-white'
+                }`}
+              >
+                {done ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <Circle className="h-4 w-4 shrink-0 text-slate-500" />
+                )}
+                <span>{language === 'en' ? item.labelEn : item.labelId}</span>
+              </button>
+            );
+          })}
         </div>
       </section>
 

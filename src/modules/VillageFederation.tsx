@@ -1,15 +1,20 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  Activity,
+  ArrowRight,
   Check,
   Copy,
   Globe2,
   MapPin,
   Plus,
   Radio,
+  RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Store,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -25,11 +30,27 @@ const STATUS_STYLE: Record<HubStatus, string> = {
 };
 
 export function VillageFederation() {
-  const { federationHubs, seedHub, language, pushToast, currentPioneer, emergencyMode } = usePSL();
+  const {
+    federationHubs,
+    seedHub,
+    language,
+    pushToast,
+    currentPioneer,
+    emergencyMode,
+    syncLogs,
+    triggerFederationSync,
+  } = usePSL();
   const [selectedHubId, setSelectedHubId] = useState<string>(federationHubs[0]?.id ?? 'hub-luragung');
   const [showSeedForm, setShowSeedForm] = useState(false);
   const [invitedCard, setInvitedCard] = useState<FederationHub | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [activePulse, setActivePulse] = useState<'lagos_scam' | 'cirebon_price' | 'manila_trust' | null>(null);
+
+  const runSyncSimulation = (scenario: 'lagos_scam' | 'cirebon_price' | 'manila_trust') => {
+    setActivePulse(scenario);
+    triggerFederationSync(scenario);
+    window.setTimeout(() => setActivePulse(null), 1600);
+  };
 
   const [name, setName] = useState('');
   const [region, setRegion] = useState('');
@@ -79,7 +100,7 @@ export function VillageFederation() {
   };
 
   const buildInviteCaption = (hub: FederationHub) =>
-    `Federation Hub Invitation — ${hub.name}, ${hub.country}\nGuardian: ${hub.guardianName} (${hub.guardianHandle})\nFirst Goal: ${hub.firstGoal}\nJoin link: psl://join?ref=${hub.guardianHandle.replace(/^@/, '')}&hub=${encodeURIComponent(hub.name)}\nThey have servers. We have humanity.`;
+    `PSL V7 Federation Hub Invitation — ${hub.name}, ${hub.country}\nGuardian: ${hub.guardianName} (${hub.guardianHandle})\nFirst Goal: ${hub.firstGoal}\nJoin link: psl://join?ref=${hub.guardianHandle.replace(/^@/, '')}&hub=${encodeURIComponent(hub.name)}\nThey have servers. We have humanity.`;
 
   const copyInvite = async (hub: FederationHub) => {
     try {
@@ -386,6 +407,180 @@ export function VillageFederation() {
         })}
       </div>
 
+      {/* V6 Federation Sync Protocol */}
+      <div className="psl-panel-violet rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-col gap-3 border-b border-white/10 pb-4 md:flex-row md:items-end md:justify-between">
+          <div>
+            <div className="mb-1.5 inline-flex items-center gap-2 font-mono-tabular text-[11px] uppercase tracking-[0.18em] text-cyan-300">
+              <RefreshCw className={`h-3.5 w-3.5 ${activePulse ? 'animate-spin' : ''}`} />
+              <span>{tr(language, 'Protokol Sinkronisasi Federasi', 'Federation Sync Protocol')}</span>
+            </div>
+            <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
+              {tr(
+                language,
+                'Tidak Ada Server Pusat yang Memiliki Kebenaran',
+                'No Central Server Owns the Truth'
+              )}
+            </h2>
+            <p className="mt-1 max-w-2xl text-xs text-slate-300 sm:text-sm">
+              {tr(
+                language,
+                'Setiap hub saling memverifikasi peringatan penipuan, harga oracle, dan delta kepercayaan secara langsung lewat relay mesh peer-to-peer.',
+                'Hubs verify each other directly over peer-to-peer mesh relays for scam alerts, oracle prices, and trust deltas.'
+              )}
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 font-mono-tabular text-[11px] text-emerald-200">
+            <Activity className="h-3.5 w-3.5" />
+            {syncLogs.length} {tr(language, 'paket tersinkron', 'verified packets')}
+          </span>
+        </div>
+
+        {/* Animated Sync Lanes & Simulation Triggers */}
+        <div className="mt-5 grid gap-3 md:grid-cols-3">
+          <div
+            className={`flex flex-col justify-between rounded-xl border p-4 transition ${
+              activePulse === 'lagos_scam'
+                ? 'border-rose-400/70 bg-rose-500/15 shadow-[0_0_24px_-8px_rgba(244,63,94,0.7)]'
+                : 'border-white/10 bg-black/25'
+            }`}
+          >
+            <div>
+              <div className="flex items-center gap-2 font-mono-tabular text-xs font-semibold text-rose-300">
+                <span>Lagos</span>
+                <ArrowRight className={`h-3.5 w-3.5 ${activePulse === 'lagos_scam' ? 'animate-pulse text-amber-300' : 'text-slate-500'}`} />
+                <span>Luragung</span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-300">
+                {tr(
+                  language,
+                  'Sebarkan peringatan akun penipu dari Lagos ke perisai MIZAN Luragung.',
+                  'Propagate a scam alert from Lagos to Luragung MIZAN shields.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => runSyncSimulation('lagos_scam')}
+              className="mt-3 inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              {tr(language, 'Simulasi Alert Penipuan Lagos', 'Simulate Lagos Scam Alert')}
+            </button>
+          </div>
+
+          <div
+            className={`flex flex-col justify-between rounded-xl border p-4 transition ${
+              activePulse === 'cirebon_price'
+                ? 'border-amber-400/70 bg-amber-500/15 shadow-[0_0_24px_-8px_rgba(245,158,11,0.7)]'
+                : 'border-white/10 bg-black/25'
+            }`}
+          >
+            <div>
+              <div className="flex items-center gap-2 font-mono-tabular text-xs font-semibold text-amber-300">
+                <span>Cirebon</span>
+                <ArrowRight className={`h-3.5 w-3.5 ${activePulse === 'cirebon_price' ? 'animate-pulse text-cyan-300' : 'text-slate-500'}`} />
+                <span>Luragung</span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-300">
+                {tr(
+                  language,
+                  'Kirim lonjakan harga telur dari Cirebon dan perbarui keyakinan Oracle Harga Wajar.',
+                  'Relay a Cirebon egg price spike and refresh Fair Price Oracle confidence.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => runSyncSimulation('cirebon_price')}
+              className="mt-3 inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+            >
+              <TrendingUp className="h-3.5 w-3.5" />
+              {tr(language, 'Simulasi Lonjakan Harga Cirebon', 'Simulate Cirebon Price Spike')}
+            </button>
+          </div>
+
+          <div
+            className={`flex flex-col justify-between rounded-xl border p-4 transition ${
+              activePulse === 'manila_trust'
+                ? 'border-cyan-400/70 bg-cyan-500/15 shadow-[0_0_24px_-8px_rgba(6,182,212,0.7)]'
+                : 'border-white/10 bg-black/25'
+            }`}
+          >
+            <div>
+              <div className="flex items-center gap-2 font-mono-tabular text-xs font-semibold text-cyan-300">
+                <span>Manila</span>
+                <ArrowRight className={`h-3.5 w-3.5 ${activePulse === 'manila_trust' ? 'animate-pulse text-emerald-300' : 'text-slate-500'}`} />
+                <span>Kuningan</span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-300">
+                {tr(
+                  language,
+                  'Sinkronkan delta skor kepercayaan Pionir lintas negara dari Manila ke Kuningan.',
+                  'Sync cross-border Pioneer trust score deltas from Manila to Kuningan.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => runSyncSimulation('manila_trust')}
+              className="mt-3 inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {tr(language, 'Simulasi Sinkron Trust Manila', 'Simulate Manila Trust Sync')}
+            </button>
+          </div>
+        </div>
+
+        {/* Live Sync Log */}
+        <div className="mt-5 overflow-hidden rounded-xl border border-white/10 bg-[#040812]/80">
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-[11px] font-mono-tabular uppercase tracking-wider text-slate-400">
+            <span>{tr(language, 'Log Verifikasi Antar Hub', 'Cross-Hub Verification Log')}</span>
+            <span className="text-cyan-300">{tr(language, 'Real-time (Demo Mesh)', 'Live (Demo Mesh)')}</span>
+          </div>
+          <div className="max-h-64 divide-y divide-slate-800/70 overflow-y-auto">
+            {syncLogs.map((entry) => (
+              <div
+                key={entry.id}
+                className="flex flex-col gap-1.5 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2 font-mono-tabular">
+                    <span className="text-slate-500">{entry.timestamp}</span>
+                    <span className="font-semibold text-violet-300">
+                      {entry.sourceHub} → {entry.targetHub}
+                    </span>
+                    <span
+                      className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                        entry.payloadType === 'scam.alert'
+                          ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                          : entry.payloadType === 'price.update'
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                          : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300'
+                      }`}
+                    >
+                      {entry.payloadType}
+                    </span>
+                  </div>
+                  <p className="text-slate-200">
+                    {language === 'id' ? entry.summaryId : entry.summaryEn}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 self-start rounded-full border px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase sm:self-center ${
+                    entry.status === 'verified'
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                      : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                  }`}
+                >
+                  {entry.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* Seed a New Hub Modal */}
       <AnimatePresence>
         {showSeedForm && (
@@ -525,7 +720,7 @@ export function VillageFederation() {
             >
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
-                  PSL Federation Invite
+                  PSL V7 Federation Invite
                 </span>
                 <button
                   type="button"

@@ -27,6 +27,13 @@ export type ModuleId =
   | 'academy'
   | 'health'
   | 'analytics'
+  | 'protocol'
+  | 'plugins'
+  | 'manifesto'
+  | 'safety'
+  | 'sync'
+  | 'readiness'
+  | 'legal'
   | 'admin';
 
 export type ScamCategory =
@@ -334,6 +341,13 @@ export type AuditActionType =
   | 'health'
   | 'land'
   | 'ai'
+  | 'protocol'
+  | 'plugin'
+  | 'identity'
+  | 'safety'
+  | 'backup'
+  | 'feedback'
+  | 'moderation'
   | 'admin';
 
 export interface AuditLogEntry {
@@ -505,6 +519,7 @@ export interface AccessibilitySettings {
   highContrast: boolean;
   reduceMotion: boolean;
   dataSaver: boolean;
+  elderMode: boolean;
 }
 
 // ---------- V5: THE SOVEREIGN INTELLIGENCE UPDATE TYPES ----------
@@ -734,3 +749,129 @@ export interface GuardianChatMessage {
   reasoning?: string;
 }
 
+// ---------- V6: THE OPEN PROTOCOL UPDATE TYPES ----------
+
+export interface DemoApiKey {
+  id: string;
+  key: string;
+  label: string;
+  createdAt: string;
+  usageCount: number;
+  revoked: boolean;
+}
+
+export type ProtocolEventType =
+  | 'trust.updated'
+  | 'payment.settled'
+  | 'payment.queued_offline'
+  | 'scam.reported'
+  | 'hub.seeded'
+  | 'credit.approved'
+  | 'delivery.confirmed';
+
+export interface WebhookDeliveryLog {
+  id: string;
+  eventType: ProtocolEventType;
+  targetUrl: string;
+  timestamp: string;
+  status: 'delivered' | 'retrying' | 'failed';
+  statusCode: number;
+  attempt: number;
+  payload: Record<string, unknown>;
+}
+
+export interface FederationSyncEntry {
+  id: string;
+  timestamp: string;
+  sourceHub: string;
+  targetHub: string;
+  payloadType: 'scam.alert' | 'price.update' | 'trust.delta';
+  summaryId: string;
+  summaryEn: string;
+  status: 'verified' | 'syncing';
+}
+
+export interface CommunityPlugin {
+  id: string;
+  name: string;
+  builderName: string;
+  builderHandle: string;
+  hub: string;
+  category: 'Commerce' | 'Agriculture' | 'Finance' | 'Aid' | 'Education' | 'Water';
+  descriptionId: string;
+  descriptionEn: string;
+  installs: number;
+  trustRequirement: number;
+  permissions: string[];
+  reviewStatus: 'Approved' | 'Guardian Review' | 'Submitted';
+  version: string;
+}
+
+export interface PortableIdentityCredential {
+  protocol: 'psl-v6-identity';
+  version: '1.0';
+  username: string;
+  name: string;
+  trustScore: number;
+  level: string;
+  badges: string[];
+  hub: string;
+  issuedAt: string;
+  issuer: string;
+  signatureType: 'demo-sha256-like';
+  signature: string;
+  note: string;
+}
+
+export interface ChangelogEntry {
+  version: string;
+  codename: string;
+  date: string;
+  summaryId: string;
+  summaryEn: string;
+}
+
+// ---------- V7: THE TRUSTWORTHY LAUNCH UPDATE TYPES ----------
+
+export interface FamilyMember {
+  id: string;
+  username: string;
+  name: string;
+  hub: string;
+  alertsCount: number;
+  lastAlertId?: string;
+  lastAlertEn?: string;
+  addedAt: string;
+}
+
+export type ModerationItemType = 'scam_report' | 'plugin' | 'shop' | 'ambassador';
+
+export interface ModerationDecision {
+  id: string;
+  itemId: string;
+  itemType: ModerationItemType;
+  title: string;
+  decision: 'Approved' | 'Rejected' | 'Needs Info';
+  reason: string;
+  decidedBy: string;
+  decidedAt: string;
+}
+
+export type FeedbackStatus = 'Diterima' | 'Sedang Dikerjakan' | 'Selesai';
+
+export interface FeedbackEntry {
+  id: string;
+  kind: 'bug' | 'feature' | 'help';
+  message: string;
+  status: FeedbackStatus;
+  createdAt: string;
+  version: string;
+}
+
+export interface ReadinessProgress {
+  checkedTrust: boolean;
+  triedScamChecker: boolean;
+  viewedHub: boolean;
+  openedShop: boolean;
+  readSafetyRules: boolean;
+}

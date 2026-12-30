@@ -29,13 +29,13 @@ export function ShareCardModal() {
 
   const captionId =
     shareModal.mode === 'passport'
-      ? `Paspor Reputasi MIZAN saya (${pioneer.handle}): Skor ${breakdown.total}/1000 (${TRUST_LEVEL_LABELS[breakdown.levelKey].id}) dengan ${pioneer.tradesCompleted} transaksi & ${pioneer.vouchedBy} vouch manusia. Mereka punya server. Kita punya kemanusiaan.`
-      : `Pioneer Sovereignty Layer — Indeks Kesehatan Peradaban ${civilizationHealthIndex}/100, ${piCirculating.toLocaleString('id-ID')} Pi berputar di ekonomi nyata, rata-rata trust ${avgTrust}/1000. Mereka punya server. Kita punya kemanusiaan.`;
+      ? `Paspor Reputasi MIZAN saya di PSL V7 (${pioneer.handle}): Skor ${breakdown.total}/1000 (${TRUST_LEVEL_LABELS[breakdown.levelKey].id}) dengan ${pioneer.tradesCompleted} transaksi & ${pioneer.vouchedBy} vouch manusia. Mereka punya server. Kita punya kemanusiaan.`
+      : `Pioneer Sovereignty Layer (PSL V7) — Indeks Kesehatan Peradaban ${civilizationHealthIndex}/100, ${piCirculating.toLocaleString('id-ID')} Pi berputar di ekonomi nyata, rata-rata trust ${avgTrust}/1000. Mereka punya server. Kita punya kemanusiaan.`;
 
   const captionEn =
     shareModal.mode === 'passport'
-      ? `My MIZAN Reputation Passport (${pioneer.handle}): Score ${breakdown.total}/1000 (${TRUST_LEVEL_LABELS[breakdown.levelKey].en}) across ${pioneer.tradesCompleted} trades & ${pioneer.vouchedBy} human vouches. They have servers. We have humanity.`
-      : `Pioneer Sovereignty Layer — Civilization Health Index ${civilizationHealthIndex}/100, ${piCirculating.toLocaleString('en-US')} Pi in real economy, avg trust ${avgTrust}/1000. They have servers. We have humanity.`;
+      ? `My MIZAN Reputation Passport on PSL V7 (${pioneer.handle}): Score ${breakdown.total}/1000 (${TRUST_LEVEL_LABELS[breakdown.levelKey].en}) across ${pioneer.tradesCompleted} trades & ${pioneer.vouchedBy} human vouches. They have servers. We have humanity.`
+      : `Pioneer Sovereignty Layer (PSL V7) — Civilization Health Index ${civilizationHealthIndex}/100, ${piCirculating.toLocaleString('en-US')} Pi in real economy, avg trust ${avgTrust}/1000. They have servers. We have humanity.`;
 
   const handleCopy = async (langKey: 'id' | 'en') => {
     try {
@@ -87,7 +87,7 @@ export function ShareCardModal() {
               <div className="flex items-center justify-between text-xs font-mono-tabular text-cyan-300">
                 <span className="inline-flex items-center gap-1.5">
                   <Globe2 className="h-3.5 w-3.5" />
-                  PSL · MIZAN VAULT
+                  PSL V7 · MIZAN VAULT
                 </span>
                 <span>{shareModal.mode === 'passport' ? pioneer.location : '7 Global Hubs'}</span>
               </div>
