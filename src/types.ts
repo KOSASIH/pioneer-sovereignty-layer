@@ -808,7 +808,7 @@ export interface CommunityPlugin {
 }
 
 export interface PortableIdentityCredential {
-  protocol: 'psl-v6-identity';
+  protocol: 'psl-v7-identity' | 'psl-v6-identity';
   version: '1.0';
   username: string;
   name: string;

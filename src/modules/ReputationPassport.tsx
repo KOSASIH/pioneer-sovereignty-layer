@@ -123,7 +123,7 @@ export function ReputationPassport() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `psl-v6-identity-${pioneer.handle.replace(/[^a-z0-9]/gi, '_')}.json`;
+    a.download = `psl-v7-identity-${pioneer.handle.replace(/[^a-z0-9]/gi, '_')}.json`;
     a.click();
     URL.revokeObjectURL(url);
     logIdentityAction('export', `${pioneer.handle} (downloaded .json)`);
@@ -389,8 +389,8 @@ export function ReputationPassport() {
               rows={7}
               placeholder={tr(
                 language,
-                'Tempel JSON kredensial psl-v6-identity di sini...',
-                'Paste psl-v6-identity credential JSON here...'
+                'Tempel JSON kredensial psl-v7-identity di sini...',
+                'Paste psl-v7-identity credential JSON here...'
               )}
               className="w-full flex-1 rounded-lg border border-slate-800 bg-[#02050d] p-3 font-mono-tabular text-[11px] text-slate-100 placeholder-slate-600 focus:border-cyan-400 focus:outline-none"
             />

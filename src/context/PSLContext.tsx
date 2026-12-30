@@ -16,7 +16,7 @@ import {
   INITIAL_WALLET_TXS,
   SIMULATED_LIVE_EVENTS,
 } from '../data/seedData';
-import { tr } from '../i18n/translations';
+import { NAV_ITEMS, tr } from '../i18n/translations';
 import {
   INITIAL_AMBASSADOR_INVITES,
   INITIAL_FEDERATION_HUBS,
@@ -132,15 +132,33 @@ import {
 const STORAGE_KEY = 'psl_mizan_v2_state';
 const CURRENT_USER_ID = 'p-1';
 
+const VALID_MODULE_IDS = new Set<ModuleId>(NAV_ITEMS.map((item) => item.id));
+const VALID_LANGUAGES = new Set<Language>(['id', 'en', 'tl', 'ha']);
+const VALID_ROLES = new Set<UserRole>(['pioneer', 'shop_owner', 'guardian']);
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function safeArray<T>(val: unknown, fallback: T[], requireNonEmpty = false): T[] {
+  if (!Array.isArray(val)) return fallback;
+  if (requireNonEmpty && val.length === 0) return fallback;
+  return val as T[];
+}
+
+function safeNumber(val: unknown, fallback: number): number {
+  return typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+}
+
 export function calculateTrustBreakdown(pioneer: Pioneer): TrustBreakdown {
   const identityVerified = pioneer.kycStatus === 'Verified' ? 220 : pioneer.kycStatus === 'Pending' ? 60 : 90;
-  const transactionsCompleted = Math.min(280, pioneer.tradesCompleted * 7);
-  const needsFulfilled = Math.min(180, pioneer.needsFulfilled * 14);
-  const communityVouches = Math.min(190, pioneer.vouchedBy * 4);
-  const joinYear = Number(pioneer.joinedDate.slice(0, 4)) || 2026;
+  const transactionsCompleted = Math.min(280, Math.max(0, Number(pioneer.tradesCompleted) || 0) * 7);
+  const needsFulfilled = Math.min(180, Math.max(0, Number(pioneer.needsFulfilled) || 0) * 14);
+  const communityVouches = Math.min(190, Math.max(0, Number(pioneer.vouchedBy) || 0) * 4);
+  const joinYear = Number(String(pioneer.joinedDate ?? '2026').slice(0, 4)) || 2026;
   const years = Math.max(0, 2026 - joinYear);
   const accountAge = Math.min(130, years * 26);
-  const scamPenalty = pioneer.scamReportsAgainst * 45;
+  const scamPenalty = Math.max(0, Number(pioneer.scamReportsAgainst) || 0) * 45;
 
   const raw =
     identityVerified +
@@ -167,8 +185,26 @@ export function calculateTrustBreakdown(pioneer: Pioneer): TrustBreakdown {
 }
 
 function recalcPioneer(p: Pioneer): Pioneer {
-  const b = calculateTrustBreakdown(p);
-  return { ...p, trustScore: b.total };
+  const base = INITIAL_PIONEERS[0];
+  const safe: Pioneer = {
+    ...base,
+    ...p,
+    id: typeof p.id === 'string' && p.id ? p.id : base.id,
+    name: typeof p.name === 'string' && p.name ? p.name : base.name,
+    handle: typeof p.handle === 'string' && p.handle ? p.handle : base.handle,
+    role: typeof p.role === 'string' && p.role ? p.role : base.role,
+    location: typeof p.location === 'string' && p.location ? p.location : base.location,
+    joinedDate: typeof p.joinedDate === 'string' && p.joinedDate ? p.joinedDate : '2026-01-01',
+    tradesCompleted: safeNumber(p.tradesCompleted, 0),
+    needsFulfilled: safeNumber(p.needsFulfilled, 0),
+    piVolume: safeNumber(p.piVolume, 0),
+    scamReportsAgainst: safeNumber(p.scamReportsAgainst, 0),
+    vouchedBy: safeNumber(p.vouchedBy, 0),
+    badges: Array.isArray(p.badges) ? p.badges : [],
+    history: Array.isArray(p.history) ? p.history : base.history,
+  };
+  const b = calculateTrustBreakdown(safe);
+  return { ...safe, trustScore: b.total };
 }
 
 export function computeHubLevel(hub: FederationHub): FederationLevel {
@@ -392,128 +428,118 @@ function createInitialState(): PersistedState {
 }
 
 function loadInitialState(): PersistedState {
+  const defaults = createInitialState();
   try {
+    if (typeof localStorage === 'undefined') return defaults;
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    const defaults = createInitialState();
+    if (!raw) return defaults;
+    const rawParsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(rawParsed)) {
+      console.warn('[PSL] Invalid localStorage root shape — falling back to fresh demo seed.');
+      return defaults;
+    }
+    const parsed = rawParsed as Partial<PersistedState>;
+
+    const rawPioneers = safeArray<unknown>(parsed.pioneers, defaults.pioneers, true)
+      .filter(isPlainObject)
+      .map((p) => recalcPioneer(p as unknown as Pioneer));
+    const safePioneers = rawPioneers.length > 0 ? rawPioneers : defaults.pioneers;
+
+    const rawScamReports = safeArray<unknown>(parsed.scamReports, defaults.scamReports)
+      .filter(isPlainObject)
+      .map((r) => ({
+        ...(r as unknown as ScamReport),
+        vaultSyncStatus: (r as unknown as ScamReport).vaultSyncStatus ?? 'synced',
+      }));
+
     return {
       ...defaults,
-      ...parsed,
-      userRole: parsed.userRole ?? 'pioneer',
+      language: VALID_LANGUAGES.has(parsed.language as Language)
+        ? (parsed.language as Language)
+        : defaults.language,
+      userRole: VALID_ROLES.has(parsed.userRole as UserRole)
+        ? (parsed.userRole as UserRole)
+        : 'pioneer',
       onboardingDone: Boolean(parsed.onboardingDone),
-      auditLogs: Array.isArray(parsed.auditLogs) && parsed.auditLogs.length > 0 ? parsed.auditLogs : defaults.auditLogs,
-      mizanVerifications: parsed.mizanVerifications ?? {},
-      federationHubs:
-        Array.isArray(parsed.federationHubs) && parsed.federationHubs.length > 0
-          ? parsed.federationHubs
-          : defaults.federationHubs,
-      onboardedShops:
-        Array.isArray(parsed.onboardedShops) && parsed.onboardedShops.length > 0
-          ? parsed.onboardedShops
-          : defaults.onboardedShops,
-      ambassadorInvites:
-        Array.isArray(parsed.ambassadorInvites)
-          ? parsed.ambassadorInvites
-          : defaults.ambassadorInvites,
-      proposals:
-        Array.isArray(parsed.proposals) && parsed.proposals.length > 0
-          ? parsed.proposals
-          : defaults.proposals,
-      guardians:
-        Array.isArray(parsed.guardians) && parsed.guardians.length > 0
-          ? parsed.guardians
-          : defaults.guardians,
-      guardianCases:
-        Array.isArray(parsed.guardianCases) ? parsed.guardianCases : defaults.guardianCases,
+      walletBalance: safeNumber(parsed.walletBalance, defaults.walletBalance),
+      walletTxs: safeArray(parsed.walletTxs, defaults.walletTxs).filter(isPlainObject) as unknown as WalletTransaction[],
+      pioneers: safePioneers,
+      scamReports: rawScamReports,
+      needs: safeArray(parsed.needs, defaults.needs).filter(isPlainObject) as unknown as NeedItem[],
+      shopProducts: safeArray(parsed.shopProducts, defaults.shopProducts).filter(isPlainObject) as unknown as ShopProduct[],
+      shopCredits: safeArray(parsed.shopCredits, defaults.shopCredits).filter(isPlainObject) as unknown as ShopCreditEntry[],
+      shopSalesChart: safeArray(parsed.shopSalesChart, defaults.shopSalesChart, true),
+      treasuryProjects: safeArray(parsed.treasuryProjects, defaults.treasuryProjects).filter(isPlainObject) as unknown as TreasuryProject[],
+      meshOnline: typeof parsed.meshOnline === 'boolean' ? parsed.meshOnline : defaults.meshOnline,
+      meshNodes: safeArray(parsed.meshNodes, defaults.meshNodes, true),
+      meshTransactions: safeArray(parsed.meshTransactions, defaults.meshTransactions).filter(isPlainObject) as unknown as MeshTransaction[],
+      skills: safeArray(parsed.skills, defaults.skills, true),
+      skillBookings: safeArray(parsed.skillBookings, defaults.skillBookings).filter(isPlainObject) as unknown as SkillBooking[],
+      passportTimeline: safeArray(parsed.passportTimeline, defaults.passportTimeline).filter(isPlainObject) as unknown as PassportTimelineEvent[],
+      piCirculating: safeNumber(parsed.piCirculating, defaults.piCirculating),
+      healthHistory: safeArray(parsed.healthHistory, defaults.healthHistory, true),
+      auditLogs: safeArray(parsed.auditLogs, defaults.auditLogs, true),
+      mizanVerifications: isPlainObject(parsed.mizanVerifications)
+        ? (parsed.mizanVerifications as Record<string, MizanVerificationResult>)
+        : {},
+      federationHubs: safeArray(parsed.federationHubs, defaults.federationHubs, true),
+      onboardedShops: safeArray(parsed.onboardedShops, defaults.onboardedShops, true),
+      ambassadorInvites: safeArray(parsed.ambassadorInvites, defaults.ambassadorInvites),
+      proposals: safeArray(parsed.proposals, defaults.proposals, true),
+      guardians: safeArray(parsed.guardians, defaults.guardians, true),
+      guardianCases: safeArray(parsed.guardianCases, defaults.guardianCases),
       emergencyMode: Boolean(parsed.emergencyMode),
-      emergencyHubName: parsed.emergencyHubName ?? 'Luragung',
-      accessibility: { ...DEFAULT_ACCESSIBILITY, ...(parsed.accessibility ?? {}) },
+      emergencyHubName:
+        typeof parsed.emergencyHubName === 'string' && parsed.emergencyHubName
+          ? parsed.emergencyHubName
+          : 'Luragung',
+      accessibility: {
+        ...DEFAULT_ACCESSIBILITY,
+        ...(isPlainObject(parsed.accessibility) ? parsed.accessibility : {}),
+      },
       // V4 -> V5 safe migration guards (preserves existing V1-V4 progress)
-      oracleItems:
-        Array.isArray(parsed.oracleItems) && parsed.oracleItems.length > 0
-          ? parsed.oracleItems
-          : defaults.oracleItems,
-      oracleReports: Array.isArray(parsed.oracleReports)
-        ? parsed.oracleReports
-        : defaults.oracleReports,
-      forecasts:
-        Array.isArray(parsed.forecasts) && parsed.forecasts.length > 0
-          ? parsed.forecasts
-          : defaults.forecasts,
-      stockPlan: Array.isArray(parsed.stockPlan) ? parsed.stockPlan : defaults.stockPlan,
-      creditLoans: Array.isArray(parsed.creditLoans) ? parsed.creditLoans : defaults.creditLoans,
-      creditPoolPi:
-        typeof parsed.creditPoolPi === 'number' && Number.isFinite(parsed.creditPoolPi)
-          ? parsed.creditPoolPi
-          : defaults.creditPoolPi,
-      logisticsRoutes:
-        Array.isArray(parsed.logisticsRoutes) && parsed.logisticsRoutes.length > 0
-          ? parsed.logisticsRoutes
-          : defaults.logisticsRoutes,
-      deliveries: Array.isArray(parsed.deliveries) ? parsed.deliveries : defaults.deliveries,
-      completedLessonIds: Array.isArray(parsed.completedLessonIds)
-        ? parsed.completedLessonIds
-        : defaults.completedLessonIds,
-      academyBadges: Array.isArray(parsed.academyBadges)
-        ? parsed.academyBadges
-        : defaults.academyBadges,
-      healthVolunteers:
-        Array.isArray(parsed.healthVolunteers) && parsed.healthVolunteers.length > 0
-          ? parsed.healthVolunteers
-          : defaults.healthVolunteers,
-      healthFundPi:
-        typeof parsed.healthFundPi === 'number' && Number.isFinite(parsed.healthFundPi)
-          ? parsed.healthFundPi
-          : defaults.healthFundPi,
-      healthDisbursements: Array.isArray(parsed.healthDisbursements)
-        ? parsed.healthDisbursements
-        : defaults.healthDisbursements,
-      landRecords:
-        Array.isArray(parsed.landRecords) && parsed.landRecords.length > 0
-          ? parsed.landRecords
-          : defaults.landRecords,
+      oracleItems: safeArray(parsed.oracleItems, defaults.oracleItems, true),
+      oracleReports: safeArray(parsed.oracleReports, defaults.oracleReports),
+      forecasts: safeArray(parsed.forecasts, defaults.forecasts, true),
+      stockPlan: safeArray(parsed.stockPlan, defaults.stockPlan),
+      creditLoans: safeArray(parsed.creditLoans, defaults.creditLoans),
+      creditPoolPi: safeNumber(parsed.creditPoolPi, defaults.creditPoolPi),
+      logisticsRoutes: safeArray(parsed.logisticsRoutes, defaults.logisticsRoutes, true),
+      deliveries: safeArray(parsed.deliveries, defaults.deliveries),
+      completedLessonIds: safeArray(parsed.completedLessonIds, defaults.completedLessonIds),
+      academyBadges: safeArray(parsed.academyBadges, defaults.academyBadges),
+      healthVolunteers: safeArray(parsed.healthVolunteers, defaults.healthVolunteers, true),
+      healthFundPi: safeNumber(parsed.healthFundPi, defaults.healthFundPi),
+      healthDisbursements: safeArray(parsed.healthDisbursements, defaults.healthDisbursements),
+      landRecords: safeArray(parsed.landRecords, defaults.landRecords, true),
       // V5 -> V6 safe migration guards (preserves existing V1-V5 progress)
-      demoApiKeys: Array.isArray(parsed.demoApiKeys) ? parsed.demoApiKeys : defaults.demoApiKeys,
-      apiRequestsToday:
-        typeof parsed.apiRequestsToday === 'number' && Number.isFinite(parsed.apiRequestsToday)
-          ? parsed.apiRequestsToday
-          : defaults.apiRequestsToday,
-      subscribedEvents: Array.isArray(parsed.subscribedEvents)
-        ? parsed.subscribedEvents
-        : defaults.subscribedEvents,
-      webhookLogs: Array.isArray(parsed.webhookLogs) ? parsed.webhookLogs : defaults.webhookLogs,
-      syncLogs:
-        Array.isArray(parsed.syncLogs) && parsed.syncLogs.length > 0
-          ? parsed.syncLogs
-          : defaults.syncLogs,
-      communityPlugins:
-        Array.isArray(parsed.communityPlugins) && parsed.communityPlugins.length > 0
-          ? parsed.communityPlugins
-          : defaults.communityPlugins,
-      installedPluginIds: Array.isArray(parsed.installedPluginIds)
-        ? parsed.installedPluginIds
-        : defaults.installedPluginIds,
+      demoApiKeys: safeArray(parsed.demoApiKeys, defaults.demoApiKeys),
+      apiRequestsToday: safeNumber(parsed.apiRequestsToday, defaults.apiRequestsToday),
+      subscribedEvents: safeArray(parsed.subscribedEvents, defaults.subscribedEvents),
+      webhookLogs: safeArray(parsed.webhookLogs, defaults.webhookLogs),
+      syncLogs: safeArray(parsed.syncLogs, defaults.syncLogs, true),
+      communityPlugins: safeArray(parsed.communityPlugins, defaults.communityPlugins, true),
+      installedPluginIds: safeArray(parsed.installedPluginIds, defaults.installedPluginIds),
       // V6 -> V7 safe migration guards (preserves existing V1-V6 progress)
       firstRunDone: Boolean(parsed.firstRunDone),
       guestMode: Boolean(parsed.guestMode),
-      nearestHub: typeof parsed.nearestHub === 'string' && parsed.nearestHub ? parsed.nearestHub : 'Luragung',
-      readinessSteps: { ...DEFAULT_READINESS_STEPS, ...(parsed.readinessSteps ?? {}) },
-      familyMembers: Array.isArray(parsed.familyMembers) ? parsed.familyMembers : defaults.familyMembers,
-      moderationHistory: Array.isArray(parsed.moderationHistory)
-        ? parsed.moderationHistory
-        : defaults.moderationHistory,
-      feedbackItems: Array.isArray(parsed.feedbackItems) ? parsed.feedbackItems : defaults.feedbackItems,
+      nearestHub:
+        typeof parsed.nearestHub === 'string' && parsed.nearestHub
+          ? parsed.nearestHub
+          : 'Luragung',
+      readinessSteps: {
+        ...DEFAULT_READINESS_STEPS,
+        ...(isPlainObject(parsed.readinessSteps) ? parsed.readinessSteps : {}),
+      },
+      familyMembers: safeArray(parsed.familyMembers, defaults.familyMembers),
+      moderationHistory: safeArray(parsed.moderationHistory, defaults.moderationHistory),
+      feedbackItems: safeArray(parsed.feedbackItems, defaults.feedbackItems),
       lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : null,
       lastSyncAt: typeof parsed.lastSyncAt === 'string' ? parsed.lastSyncAt : defaults.lastSyncAt,
-      scamReports: (parsed.scamReports ?? defaults.scamReports).map((r) => ({
-        ...r,
-        vaultSyncStatus: r.vaultSyncStatus ?? 'synced',
-      })),
-      pioneers: (parsed.pioneers ?? defaults.pioneers).map(recalcPioneer),
     };
-  } catch {
-    return createInitialState();
+  } catch (err) {
+    console.warn('[PSL] Failed to load localStorage state — recovering to fresh seed.', err);
+    return defaults;
   }
 }
 
@@ -758,6 +784,7 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
   const [inFlightPayment, setInFlightPayment] = useState(false);
   const inFlightRef = useRef(false);
   const syncTimerRef = useRef<number | null>(null);
+  const moduleSwitchTimerRef = useRef<number | null>(null);
 
   const isPiBrowserEnv = useMemo(() => isPiBrowser(), []);
   const appMode: AppMode = useMemo(() => {
@@ -892,36 +919,57 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setActiveModule = useCallback((module: ModuleId) => {
+    const safeModule: ModuleId = VALID_MODULE_IDS.has(module) ? module : 'command';
+    if (!VALID_MODULE_IDS.has(module)) {
+      console.warn(`[PSL] Unknown module route "${String(module)}" — falling back to Command Center.`);
+      pushToast(
+        tr(langRef.current, 'Halaman tidak ditemukan', 'Page not found'),
+        tr(langRef.current, 'Mengalihkan kembali ke Pusat Komando.', 'Returning to Command Center.'),
+        'gold'
+      );
+    }
     setActiveModuleRaw((curr) => {
-      if (curr === module) return curr;
+      if (curr === safeModule) return curr;
       setIsModuleSwitching(true);
-      window.setTimeout(() => setIsModuleSwitching(false), 180);
-      return module;
+      if (moduleSwitchTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(moduleSwitchTimerRef.current);
+      }
+      if (typeof window !== 'undefined') {
+        moduleSwitchTimerRef.current = window.setTimeout(() => {
+          setIsModuleSwitching(false);
+          moduleSwitchTimerRef.current = null;
+        }, 120);
+      } else {
+        setIsModuleSwitching(false);
+      }
+      return safeModule;
     });
     // Track V7 onboarding readiness checklist steps naturally
     setState((prev) => {
       const nextSteps = { ...prev.readinessSteps };
       let changed = false;
-      if ((module === 'passport' || module === 'vault') && !nextSteps.checkedTrust) {
+      if ((safeModule === 'passport' || safeModule === 'vault') && !nextSteps.checkedTrust) {
         nextSteps.checkedTrust = true;
         changed = true;
       }
-      if (module === 'federation' && !nextSteps.viewedHub) {
+      if (safeModule === 'federation' && !nextSteps.viewedHub) {
         nextSteps.viewedHub = true;
         changed = true;
       }
-      if ((module === 'shop-kit' || module === 'shop-ai') && !nextSteps.openedShop) {
+      if ((safeModule === 'shop-kit' || safeModule === 'shop-ai') && !nextSteps.openedShop) {
         nextSteps.openedShop = true;
         changed = true;
       }
-      if (module === 'safety' && !nextSteps.readSafetyRules) {
+      if (safeModule === 'safety' && !nextSteps.readSafetyRules) {
         nextSteps.readSafetyRules = true;
         changed = true;
       }
       return changed ? { ...prev, readinessSteps: nextSteps } : prev;
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [pushToast]);
 
   const jumpToResult = useCallback(
     (module: ModuleId, entityId?: string) => {
@@ -991,7 +1039,10 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const currentPioneer = useMemo(
-    () => state.pioneers.find((p) => p.id === CURRENT_USER_ID) ?? state.pioneers[0],
+    () =>
+      state.pioneers.find((p) => p.id === CURRENT_USER_ID) ??
+      state.pioneers[0] ??
+      recalcPioneer(INITIAL_PIONEERS[0]),
     [state.pioneers]
   );
 

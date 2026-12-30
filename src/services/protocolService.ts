@@ -10,7 +10,7 @@ import {
  * Deterministic educational browser hash for demo identity credentials.
  * Production uses server-side cryptographic signing with SESSION_SECRET.
  */
-export function computeDemoSignature(payloadStr: string): string {
+export function computeDemoSignature(payloadStr: string, protocol: 'psl-v7-identity' | 'psl-v6-identity' = 'psl-v7-identity'): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x1000193;
   for (let i = 0; i < payloadStr.length; i++) {
@@ -22,13 +22,14 @@ export function computeDemoSignature(payloadStr: string): string {
   }
   const partA = (h1 >>> 0).toString(16).padStart(8, '0');
   const partB = (h2 >>> 0).toString(16).padStart(8, '0');
-  return `demo_${partA}${partB}_pslv6`;
+  const suffix = protocol === 'psl-v6-identity' ? 'pslv6' : 'pslv7';
+  return `demo_${partA}${partB}_${suffix}`;
 }
 
 export function buildPortableCredential(pioneer: Pioneer, levelLabel: string): PortableIdentityCredential {
   const issuedAt = new Date().toISOString().slice(0, 10);
   const core = {
-    protocol: 'psl-v6-identity' as const,
+    protocol: 'psl-v7-identity' as const,
     version: '1.0' as const,
     username: pioneer.handle,
     name: pioneer.name,
@@ -40,7 +41,7 @@ export function buildPortableCredential(pioneer: Pioneer, levelLabel: string): P
     issuer: 'PSL V7 / MIZAN Vault (Demo Mode)',
     signatureType: 'demo-sha256-like' as const,
   };
-  const signature = computeDemoSignature(JSON.stringify(core));
+  const signature = computeDemoSignature(JSON.stringify(core), 'psl-v7-identity');
   return {
     ...core,
     signature,
@@ -56,8 +57,10 @@ export function verifyPortableCredential(rawJson: string): {
 } {
   try {
     const parsed = JSON.parse(rawJson) as Partial<PortableIdentityCredential>;
+    const isSupportedProtocol =
+      parsed.protocol === 'psl-v7-identity' || parsed.protocol === 'psl-v6-identity';
     if (
-      parsed.protocol !== 'psl-v6-identity' ||
+      !isSupportedProtocol ||
       typeof parsed.username !== 'string' ||
       typeof parsed.trustScore !== 'number' ||
       typeof parsed.signature !== 'string' ||
@@ -69,8 +72,9 @@ export function verifyPortableCredential(rawJson: string): {
         reasonEn: 'JSON format does not match the PSL V7 identity schema.',
       };
     }
+    const protocol = parsed.protocol!;
     const core = {
-      protocol: parsed.protocol,
+      protocol,
       version: parsed.version ?? '1.0',
       username: parsed.username,
       name: parsed.name ?? parsed.username,
@@ -82,7 +86,7 @@ export function verifyPortableCredential(rawJson: string): {
       issuer: parsed.issuer ?? 'PSL V7 / MIZAN Vault (Demo Mode)',
       signatureType: parsed.signatureType ?? 'demo-sha256-like',
     };
-    const expected = computeDemoSignature(JSON.stringify(core));
+    const expected = computeDemoSignature(JSON.stringify(core), protocol);
     if (parsed.signature !== expected) {
       return {
         valid: false,

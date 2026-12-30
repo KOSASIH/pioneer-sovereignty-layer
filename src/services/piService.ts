@@ -196,7 +196,7 @@ export async function createPiPaymentFlow(params: {
           {
             amount: params.amount,
             memo: params.memo,
-            metadata: { recipient: params.recipient, app: 'PSL-V3' },
+            metadata: { recipient: params.recipient, app: 'PSL-V7' },
           },
           {
             onReadyForServerApproval: (paymentId) => {

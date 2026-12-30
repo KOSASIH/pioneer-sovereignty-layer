@@ -7,13 +7,16 @@ import { FirstRunModal } from './components/FirstRunModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { HelpCenterModal } from './components/HelpCenterModal';
 import { Layout } from './components/Layout';
+import { LazyModuleFallback } from './components/LazyModuleFallback';
 import { LoadingShimmer } from './components/LoadingShimmer';
+import { ModuleErrorBoundary } from './components/ModuleErrorBoundary';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ShareCardModal } from './components/ShareCardModal';
 import { StarfieldCanvas } from './components/StarfieldCanvas';
 import { ToastHost } from './components/ToastHost';
 import { WalletModal } from './components/WalletModal';
 import { PSLProvider, usePSL } from './context/PSLContext';
+import { NAV_ITEMS, pickNavLabel } from './i18n/translations';
 
 const AdminConsole = lazy(() =>
   import('./modules/AdminConsole').then((m) => ({ default: m.AdminConsole }))
@@ -123,8 +126,9 @@ function ModuleSkeleton() {
 }
 
 function PSLShell() {
-  const { activeModule, isModuleSwitching } = usePSL();
+  const { activeModule, setActiveModule, isModuleSwitching, language, resetDemoData } = usePSL();
   const [booting, setBooting] = useState(true);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setBooting(false), 450);
@@ -134,6 +138,9 @@ function PSLShell() {
   if (booting) {
     return <LoadingShimmer />;
   }
+
+  const currentNavItem = NAV_ITEMS.find((n) => n.id === activeModule);
+  const activeModuleName = currentNavItem ? pickNavLabel(currentNavItem, language) : activeModule;
 
   const renderModule = () => {
     if (isModuleSwitching) return <ModuleSkeleton />;
@@ -199,6 +206,7 @@ function PSLShell() {
       case 'admin':
         return <AdminConsole />;
       default:
+        console.warn(`[PSL] Unhandled module "${String(activeModule)}" — falling back to Command Center.`);
         return <CommandCenter />;
     }
   };
@@ -209,13 +217,48 @@ function PSLShell() {
       <Layout>
         <AnimatePresence mode="wait">
           <motion.div
-            key={`${activeModule}-${isModuleSwitching ? 'loading' : 'ready'}`}
+            key={`${activeModule}-${reloadNonce}-${isModuleSwitching ? 'loading' : 'ready'}`}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           >
-            <Suspense fallback={<ModuleSkeleton />}>{renderModule()}</Suspense>
+            <ModuleErrorBoundary
+              key={`${activeModule}-${reloadNonce}`}
+              moduleName={activeModuleName}
+              language={language}
+              onReloadModule={() => setReloadNonce((n) => n + 1)}
+              onGoHome={() => {
+                setActiveModule('command');
+                setReloadNonce((n) => n + 1);
+              }}
+              onResetDemoData={() => {
+                resetDemoData();
+                setActiveModule('command');
+                setReloadNonce((n) => n + 1);
+              }}
+            >
+              <Suspense
+                fallback={
+                  <LazyModuleFallback
+                    moduleName={activeModuleName}
+                    language={language}
+                    onRetry={() => setReloadNonce((n) => n + 1)}
+                    onGoHome={() => {
+                      setActiveModule('command');
+                      setReloadNonce((n) => n + 1);
+                    }}
+                    onResetDemoData={() => {
+                      resetDemoData();
+                      setActiveModule('command');
+                      setReloadNonce((n) => n + 1);
+                    }}
+                  />
+                }
+              >
+                {renderModule()}
+              </Suspense>
+            </ModuleErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </Layout>

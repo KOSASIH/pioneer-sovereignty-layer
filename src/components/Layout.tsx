@@ -139,6 +139,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const handleSelectModule = (id: ModuleId) => {
     setActiveModule(id);
     setMobileMenuOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
   const tickerItems = activityFeed.slice(0, 8);
@@ -458,7 +461,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <div className="flex flex-1">
         {/* Desktop Sidebar */}
         <aside className="hidden w-60 shrink-0 border-r border-slate-800/70 bg-[#050812]/65 backdrop-blur-md lg:flex lg:flex-col">
-          <div className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+          <div className="flex items-center justify-between border-b border-slate-800/70 px-4 py-3">
+            <span className="font-display text-xs font-semibold tracking-[0.2em] text-violet-300">
+              PSL V7
+            </span>
+            <span className="font-mono-tabular text-[10px] text-slate-500">
+              {appMode === 'real' ? 'PI LIVE' : 'DEMO'}
+            </span>
+          </div>
+          <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
             {GROUPS.map((group) => {
               const items = NAV_ITEMS.filter((n) => n.group === group);
               return (
