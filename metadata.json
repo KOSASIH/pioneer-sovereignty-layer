@@ -1,0 +1,6 @@
+{
+  "name": "Pioneer Sovereignty Layer",
+  "description": "A parallel economic civilization built on Pi Network and guarded by MIZAN Vault — uniting verified Pioneers, shops, farms, energy, skills, and offline mesh networks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
