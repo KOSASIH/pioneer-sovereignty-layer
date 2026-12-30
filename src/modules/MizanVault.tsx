@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import {
@@ -9,8 +10,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { TrustGauge } from '../components/TrustGauge';
 import { usePSL } from '../context/PSLContext';
-import { SCAM_CATEGORY_LABELS } from '../i18n/translations';
+import { SCAM_CATEGORY_LABELS, UI_COPY, tr } from '../i18n/translations';
 import { ScamCategory } from '../types';
 
 export function MizanVault() {
@@ -23,6 +25,7 @@ export function MizanVault() {
     vouchPioneer,
     language,
     setActiveModule,
+    highlightTarget,
   } = usePSL();
 
   const [query, setQuery] = useState('');
@@ -30,6 +33,8 @@ export function MizanVault() {
   const [targetHandle, setTargetHandle] = useState('');
   const [scamCategory, setScamCategory] = useState<ScamCategory>('janji_hasil_tetap');
   const [scamDesc, setScamDesc] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmReportOpen, setConfirmReportOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -48,12 +53,25 @@ export function MizanVault() {
   const activePioneer =
     pioneers.find((p) => p.id === selectedPioneerId) ?? filtered[0] ?? pioneers[0];
 
-  const handleReportSubmit = (e: React.FormEvent) => {
+  const handleValidateReport = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetHandle.trim() || !scamDesc.trim()) return;
+    if (!targetHandle.trim() || targetHandle.trim().length < 3) {
+      setFormError(tr(language, 'Masukkan handle akun yang valid.', 'Enter a valid account handle.'));
+      return;
+    }
+    if (!scamDesc.trim() || scamDesc.trim().length < 10) {
+      setFormError(tr(language, 'Jelaskan kronologi minimal 10 karakter.', 'Describe the incident in at least 10 characters.'));
+      return;
+    }
+    setFormError(null);
+    setConfirmReportOpen(true);
+  };
+
+  const handleConfirmReport = () => {
     addScamReport(targetHandle.trim(), scamCategory, scamDesc.trim());
     setTargetHandle('');
     setScamDesc('');
+    setConfirmReportOpen(false);
   };
 
   return (
@@ -61,47 +79,26 @@ export function MizanVault() {
       <div className="flex flex-col justify-between gap-4 border-b border-slate-800/80 pb-5 sm:flex-row sm:items-end">
         <div>
           <p className="font-mono-tabular text-xs tracking-[0.2em] text-cyan-300">
-            PROOF OF HUMANITY · MIZAN VAULT
+            {tr(language, 'BUKTI KEMANUSIAAN · MIZAN VAULT', 'PROOF OF HUMANITY · MIZAN VAULT')}
           </p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-wide text-slate-50">
-            {language === 'en' ? 'Trust Identity & Scam Shield' : 'Identitas Kepercayaan & Perisai Penipuan'}
+            {tr(language, 'Identitas Kepercayaan & Perisai Penipuan', 'Trust Identity & Scam Shield')}
           </h1>
         </div>
         <div className="flex items-center gap-2 text-xs font-mono-tabular text-slate-400">
-          <span>{pioneers.filter((p) => p.kycStatus === 'Verified').length}/{pioneers.length} KYC Verified</span>
+          <span>
+            {pioneers.filter((p) => p.kycStatus === 'Verified').length}/{pioneers.length}{' '}
+            {tr(language, 'Terverifikasi KYC', 'KYC Verified')}
+          </span>
           <span aria-hidden="true">·</span>
-          <span>{scamReports.filter((r) => r.status === 'Open').length} Open Reports</span>
+          <span>
+            {scamReports.filter((r) => r.status === 'Open').length}{' '}
+            {tr(language, 'Laporan Terbuka', 'Open Reports')}
+          </span>
         </div>
       </div>
 
-      {/* Why bots cannot fake this layer */}
-      <div className="psl-panel-cyan rounded-2xl p-6">
-        <div className="grid gap-6 md:grid-cols-3">
-          <div>
-            <p className="font-mono-tabular text-xs text-cyan-300">Layer 01</p>
-            <p className="mt-1 font-medium text-slate-100">Physical Vouch Graph</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Every Pioneer reputation score grows through face-to-face trade endorsements from neighbors and stewards—never empty clicks.
-            </p>
-          </div>
-          <div>
-            <p className="font-mono-tabular text-xs text-cyan-300">Layer 02</p>
-            <p className="mt-1 font-medium text-slate-100">Economic Skin in Reality</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Verified histories tie directly to warung ledgers, grain warehouses, and completed craft hours that sybil scripts cannot fabricate.
-            </p>
-          </div>
-          <div>
-            <p className="font-mono-tabular text-xs text-cyan-300">Layer 03</p>
-            <p className="mt-1 font-medium text-slate-100">Collective Scam Shield</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Passphrase phishers, fake merchants, and guaranteed-yield schemes are flagged instantaneously across every village hub.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Search + Pioneer Directory & Vault Profile */}
+      {/* Pioneer Directory + Vault Profile */}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-5">
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -110,7 +107,7 @@ export function MizanVault() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search Pioneer or location..."
+                placeholder={tr(language, 'Cari Pionir atau kota...', 'Search Pioneer or city...')}
                 className="w-full rounded-lg border border-slate-800 bg-[#070B16] py-2 pr-3 pl-9 text-sm text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-500/50"
               />
             </div>
@@ -125,7 +122,7 @@ export function MizanVault() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {region}
+                  {region === 'All' ? tr(language, 'Semua', 'All') : region}
                 </button>
               ))}
             </div>
@@ -134,13 +131,16 @@ export function MizanVault() {
           <div className="space-y-2.5">
             {filtered.map((p) => {
               const selected = p.id === activePioneer.id;
+              const highlighted = highlightTarget?.module === 'vault' && highlightTarget.id === p.id;
               return (
                 <button
                   key={p.id}
                   onClick={() => setSelectedPioneerId(p.id)}
                   className={`w-full rounded-xl p-4 text-left transition-all ${
-                    selected
-                      ? 'border border-cyan-400/50 bg-cyan-500/10 shadow-[0_0_24px_-12px_rgba(6,182,212,0.7)]'
+                    highlighted
+                      ? 'border border-amber-400 bg-amber-500/15 shadow-[0_0_28px_-8px_rgba(251,191,36,0.85)]'
+                      : selected
+                      ? 'border border-cyan-400/50 bg-cyan-500/10'
                       : 'psl-panel psl-panel-interactive'
                   }`}
                 >
@@ -151,25 +151,23 @@ export function MizanVault() {
                         {p.handle} · {p.location}
                       </p>
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="shrink-0 text-right">
                       <p className="font-mono-tabular text-lg font-semibold text-cyan-300">
                         {p.trustScore}
                       </p>
                       <p className="text-[11px] text-slate-500">MIZAN</p>
                     </div>
                   </div>
-                  <div className="mt-2.5 flex items-center gap-3 text-xs font-mono-tabular text-slate-400">
-                    <span
-                      className={
-                        p.kycStatus === 'Verified' ? 'text-emerald-400' : 'text-amber-400'
-                      }
-                    >
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-slate-400">
+                    <span className={p.kycStatus === 'Verified' ? 'text-emerald-400' : 'text-amber-400'}>
                       KYC {p.kycStatus}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>{p.tradesCompleted} trades</span>
+                    <span>{p.tradesCompleted} {tr(language, 'transaksi', 'trades')}</span>
                     <span aria-hidden="true">·</span>
-                    <span>Shield: {p.scamShieldStatus}</span>
+                    <span className={p.scamShieldStatus === 'Flagged' ? 'text-rose-400' : p.scamShieldStatus === 'Watched' ? 'text-amber-300' : 'text-slate-400'}>
+                      {p.scamShieldStatus}
+                    </span>
                   </div>
                 </button>
               );
@@ -177,78 +175,51 @@ export function MizanVault() {
           </div>
         </div>
 
-        {/* Active Pioneer Vault Profile */}
+        {/* Active Pioneer Profile + Trust Engine Gauge */}
         <div className="space-y-6 lg:col-span-7">
           <div className="psl-panel-violet rounded-2xl p-6">
-            <div className="flex flex-col justify-between gap-4 border-b border-slate-800/80 pb-5 sm:flex-row sm:items-start">
-              <div>
-                <p className="font-mono-tabular text-xs text-slate-400">
-                  {activePioneer.handle} · Joined {activePioneer.joinedDate}
-                </p>
-                <h2 className="mt-1 font-display text-2xl font-semibold text-slate-50">
-                  {activePioneer.name}
-                </h2>
-                <p className="mt-1 text-sm text-slate-300">{activePioneer.role}</p>
-              </div>
-              <div className="text-left sm:text-right">
-                <p className="text-xs text-slate-400">MIZAN Trust Score</p>
-                <p className="font-mono-tabular text-4xl font-semibold text-cyan-300">
-                  {activePioneer.trustScore}
-                  <span className="text-sm font-normal text-slate-500"> / 1000</span>
-                </p>
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm leading-relaxed text-slate-300">{activePioneer.bio}</p>
-
-            {/* Score bar */}
-            <div className="mt-5">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 via-cyan-400 to-amber-400 transition-all duration-500"
-                  style={{ width: `${activePioneer.trustScore / 10}%` }}
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-300">
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                  {activePioneer.kycStatus}
-                </span>
-                <span>{activePioneer.tradesCompleted} verified trades</span>
-                <span>{activePioneer.piVolume.toFixed(1)} Pi volume</span>
-                <span>{activePioneer.vouchedBy} human vouches</span>
-              </div>
-            </div>
-
-            {/* Verified Badges as clean inline list */}
-            <div className="mt-5 border-t border-slate-800/70 pt-4">
-              <p className="text-xs text-slate-400">Earned Attestations</p>
-              <p className="mt-1.5 text-sm text-amber-200">
-                {activePioneer.badges.join(' · ')}
+            <div className="border-b border-slate-800/80 pb-4">
+              <p className="font-mono-tabular text-xs text-slate-400">
+                {activePioneer.handle} · {tr(language, 'Bergabung', 'Joined')} {activePioneer.joinedDate}
               </p>
+              <h2 className="mt-1 font-display text-2xl font-semibold text-slate-50">
+                {activePioneer.name}
+              </h2>
+              <p className="mt-1 text-sm text-slate-300">{activePioneer.role}</p>
             </div>
 
-            {/* Actions */}
-            <div className="mt-5 flex flex-wrap gap-3">
+            <div className="mt-5">
+              <TrustGauge pioneer={activePioneer} language={language} />
+            </div>
+
+            <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-800/70 pt-4">
               <button
                 onClick={() => vouchPioneer(activePioneer.id)}
-                className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-cyan-500"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-cyan-600 px-4 text-sm font-medium text-white hover:bg-cyan-500"
               >
                 <UserPlus className="h-4 w-4" />
-                Vouch Pioneer (+4 Score)
+                {tr(language, 'Beri Vouch (+4 Skor)', 'Vouch Pioneer (+4 Score)')}
               </button>
               <button
                 onClick={() => setActiveModule('passport')}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/60 px-4 py-2 text-sm text-slate-200 transition-colors hover:border-violet-400/50"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/60 px-4 text-sm text-slate-200 hover:border-violet-400/50"
               >
                 <ShieldCheck className="h-4 w-4 text-violet-300" />
-                View Reputation Passport
+                {tr(language, 'Lihat Paspor Reputasi', 'Open Reputation Passport')}
               </button>
             </div>
 
-            {/* Recharts Trust History Graph */}
-            <div className="mt-6 h-56 w-full border-t border-slate-800/70 pt-5">
-              <p className="mb-2 text-xs text-slate-400">6-Month Reputation Trajectory</p>
+            <div className="mt-5 border-t border-slate-800/70 pt-4">
+              <p className="text-xs text-slate-400">
+                {tr(language, 'Lencana Verifikasi', 'Earned Attestations')}
+              </p>
+              <p className="mt-1 text-sm text-amber-200">{activePioneer.badges.join(' · ')}</p>
+            </div>
+
+            <div className="mt-6 h-52 w-full border-t border-slate-800/70 pt-5">
+              <p className="mb-2 text-xs text-slate-400">
+                {tr(language, 'Riwayat Reputasi 6 Bulan', '6-Month Reputation Trajectory')}
+              </p>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={activePioneer.history}>
                   <defs>
@@ -268,13 +239,7 @@ export function MizanVault() {
                       fontSize: '12px',
                     }}
                   />
-                  <Area
-                    type="monotone"
-                    dataKey="score"
-                    stroke="#22D3EE"
-                    strokeWidth={2}
-                    fill="url(#trustAreaGrad)"
-                  />
+                  <Area type="monotone" dataKey="score" stroke="#22D3EE" strokeWidth={2} fill="url(#trustAreaGrad)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -282,28 +247,34 @@ export function MizanVault() {
         </div>
       </div>
 
-      {/* Scam Report Form + Recent Shield Log */}
+      {/* Scam Report Form + Recent Ledger */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <form onSubmit={handleReportSubmit} className="psl-panel rounded-2xl p-6 lg:col-span-5">
+        <form onSubmit={handleValidateReport} className="psl-panel rounded-2xl p-6 lg:col-span-5">
           <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3">
             <ShieldAlert className="h-4 w-4 text-rose-400" />
             <h3 className="font-display text-lg font-medium text-slate-100">
-              File Scam-Shield Report
+              {tr(language, 'Laporkan Penipuan', 'File Scam-Shield Report')}
             </h3>
           </div>
           <div className="mt-4 space-y-3.5">
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Suspicious Handle</label>
+              <label className="mb-1 block text-xs text-slate-400">
+                {tr(language, 'Handle Akun Terlapor', 'Suspicious Handle')}
+              </label>
               <input
                 value={targetHandle}
-                onChange={(e) => setTargetHandle(e.target.value)}
-                placeholder="@suspicious_account"
+                onChange={(e) => {
+                  setTargetHandle(e.target.value);
+                  setFormError(null);
+                }}
+                placeholder="@fajar.cirebon / @akun_palsu"
                 className="w-full rounded-lg border border-slate-800 bg-[#050812] px-3 py-2 text-sm text-slate-100 outline-none focus:border-rose-500/60"
-                required
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Category</label>
+              <label className="mb-1 block text-xs text-slate-400">
+                {tr(language, 'Kategori', 'Category')}
+              </label>
               <select
                 value={scamCategory}
                 onChange={(e) => setScamCategory(e.target.value as ScamCategory)}
@@ -319,21 +290,30 @@ export function MizanVault() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-slate-400">Evidence / Description</label>
+              <label className="mb-1 block text-xs text-slate-400">
+                {tr(language, 'Kronologi / Bukti', 'Evidence / Description')}
+              </label>
               <textarea
                 rows={3}
                 value={scamDesc}
-                onChange={(e) => setScamDesc(e.target.value)}
-                placeholder="Describe what happened so village stewards can protect others..."
+                onChange={(e) => {
+                  setScamDesc(e.target.value);
+                  setFormError(null);
+                }}
+                placeholder={tr(
+                  language,
+                  'Jelaskan kejadian agar steward desa dapat meninjau...',
+                  'Describe what happened for steward review...'
+                )}
                 className="w-full rounded-lg border border-slate-800 bg-[#050812] px-3 py-2 text-sm text-slate-100 outline-none focus:border-rose-500/60"
-                required
               />
             </div>
+            {formError && <p className="text-xs text-rose-400">{formError}</p>}
             <button
               type="submit"
-              className="w-full rounded-lg bg-rose-600/90 py-2.5 text-sm font-medium text-white transition-colors hover:bg-rose-500"
+              className="min-h-[44px] w-full rounded-lg bg-rose-600/90 text-sm font-medium text-white transition-colors hover:bg-rose-500"
             >
-              Submit Report to MIZAN Vault
+              {tr(language, 'Kirim Laporan ke MIZAN', 'Submit Report to MIZAN')}
             </button>
           </div>
         </form>
@@ -341,10 +321,10 @@ export function MizanVault() {
         <div className="psl-panel rounded-2xl p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3">
             <h3 className="font-display text-lg font-medium text-slate-100">
-              Recent Scam-Shield Ledger
+              {tr(language, 'Catatan Perisai Penipuan', 'Scam-Shield Ledger')}
             </h3>
             <span className="font-mono-tabular text-xs text-slate-400">
-              {scamReports.length} records
+              {scamReports.length} {tr(language, 'laporan', 'records')}
             </span>
           </div>
           <div className="divide-y divide-slate-800/70">
@@ -359,22 +339,71 @@ export function MizanVault() {
                       report.status === 'Open'
                         ? 'text-amber-300'
                         : report.status === 'Resolved'
-                        ? 'text-emerald-400'
-                        : 'text-slate-400'
+                        ? 'text-rose-400'
+                        : 'text-emerald-400'
                     }`}
                   >
-                    {report.status} · {report.category}
+                    {report.status} · {SCAM_CATEGORY_LABELS[report.category]?.[language] ?? report.category}
                   </p>
                 </div>
                 <p className="mt-1 text-xs text-slate-300">{report.description}</p>
                 <p className="mt-1 text-[11px] font-mono-tabular text-slate-500">
-                  Reported by {report.reporterHandle} · {report.timestamp}
+                  {report.reporterHandle} · {report.timestamp}
                 </p>
               </div>
             ))}
           </div>
         </div>
       </div>
+
+      {/* Confirmation Modal for Scam Report */}
+      <AnimatePresence>
+        {confirmReportOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setConfirmReportOpen(false)}
+              className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="relative z-10 w-full max-w-md space-y-4 rounded-2xl border border-rose-500/35 bg-[#080D1B] p-6 shadow-2xl"
+            >
+              <div className="flex items-center gap-2 text-rose-400">
+                <CheckCircle2 className="h-5 w-5" />
+                <h3 className="font-display text-lg font-medium text-slate-100">
+                  {tr(language, 'Konfirmasi Laporan', 'Confirm Scam Report')}
+                </h3>
+              </div>
+              <p className="text-sm text-slate-300">
+                {tr(
+                  language,
+                  `Akun ${targetHandle} akan langsung dikenai penalti skor sementara (-45) dan diteruskan ke Konsol Admin untuk verifikasi steward.`,
+                  `${targetHandle} will receive an immediate provisional penalty (-45) and appear in the Admin Console review queue.`
+                )}
+              </p>
+              <div className="flex gap-2.5">
+                <button
+                  onClick={() => setConfirmReportOpen(false)}
+                  className="min-h-[42px] flex-1 rounded-lg border border-slate-700 text-xs text-slate-300"
+                >
+                  {UI_COPY.cancel[language]}
+                </button>
+                <button
+                  onClick={handleConfirmReport}
+                  className="min-h-[42px] flex-1 rounded-lg bg-rose-600 text-xs font-medium text-white hover:bg-rose-500"
+                >
+                  {UI_COPY.confirm[language]}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

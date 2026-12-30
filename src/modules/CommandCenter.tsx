@@ -1,14 +1,46 @@
-import { ArrowRight, Globe2, Landmark, MapPin, ShieldCheck, Store, Users, Wifi } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  Globe2,
+  Landmark,
+  MapPin,
+  Share2,
+  ShieldCheck,
+  Store,
+  Users,
+  Wifi,
+} from 'lucide-react';
 import { useState } from 'react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { AnimatedCounter } from '../components/AnimatedCounter';
 import { SovereignGlobe } from '../components/SovereignGlobe';
 import { usePSL } from '../context/PSLContext';
 import { GLOBE_CITIES } from '../data/seedData';
-import { UI_COPY } from '../i18n/translations';
+import { UI_COPY, tr } from '../i18n/translations';
 import { GlobeCity, ModuleId } from '../types';
 
 export function CommandCenter() {
-  const { pioneers, piCirculating, activityFeed, language, setActiveModule, needs, treasuryProjects } = usePSL();
+  const {
+    pioneers,
+    piCirculating,
+    activityFeed,
+    language,
+    setActiveModule,
+    needs,
+    treasuryProjects,
+    activeCityPulse,
+    civilizationHealthIndex,
+    healthHistory,
+    openShareModal,
+  } = usePSL();
   const [selectedCity, setSelectedCity] = useState<GlobeCity>(GLOBE_CITIES[0]);
 
   const verifiedCount = 58420 + pioneers.filter((p) => p.kycStatus === 'Verified').length;
@@ -18,17 +50,41 @@ export function CommandCenter() {
   );
   const villagesConnected = 42;
 
+  const chartData = healthHistory.map((pt, idx) =>
+    idx === healthHistory.length - 1 ? { ...pt, index: civilizationHealthIndex } : pt
+  );
+
   const quickModules: { id: ModuleId; title: string; subtitle: string; icon: typeof ShieldCheck }[] = [
-    { id: 'vault', title: 'MIZAN Vault', subtitle: 'Proof of humanity & scam shield', icon: ShieldCheck },
-    { id: 'gotong-royong', title: 'Needs Map', subtitle: `${needs.filter((n) => n.status === 'Open').length} active village requests`, icon: MapPin },
-    { id: 'treasury', title: 'Community Treasury', subtitle: `${treasuryProjects.length} real-economy pools`, icon: Landmark },
-    { id: 'mesh', title: 'Offline Mesh', subtitle: 'Trade without internet access', icon: Wifi },
+    {
+      id: 'vault',
+      title: 'MIZAN Vault',
+      subtitle: tr(language, 'Bukti kemanusiaan & perisai penipuan', 'Proof of humanity & scam shield'),
+      icon: ShieldCheck,
+    },
+    {
+      id: 'gotong-royong',
+      title: tr(language, 'Peta Gotong Royong', 'Needs Map'),
+      subtitle: `${needs.filter((n) => n.status === 'Open').length} ${tr(language, 'permintaan aktif', 'open requests')}`,
+      icon: MapPin,
+    },
+    {
+      id: 'treasury',
+      title: tr(language, 'Kas Komunitas', 'Community Treasury'),
+      subtitle: `${treasuryProjects.length} ${tr(language, 'proyek ekonomi nyata', 'real-economy pools')}`,
+      icon: Landmark,
+    },
+    {
+      id: 'mesh',
+      title: tr(language, 'Jaringan Mesh', 'Offline Mesh'),
+      subtitle: tr(language, 'Transaksi tanpa internet', 'Trade without internet'),
+      icon: Wifi,
+    },
   ];
 
   return (
     <div className="space-y-8">
       {/* Hero with interactive 3D-style canvas Globe */}
-      <section className="psl-panel-violet rounded-2xl p-6 sm:p-8 lg:p-10">
+      <section className="psl-panel-violet rounded-2xl p-5 sm:p-8 lg:p-10">
         <div className="grid items-center gap-8 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-6">
             <p className="font-mono-tabular text-xs tracking-[0.22em] text-cyan-300">
@@ -41,28 +97,29 @@ export function CommandCenter() {
               {UI_COPY.manifestoHeroSub[language]}
             </p>
 
-            {/* Primary CTA group */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 onClick={() => setActiveModule('vault')}
-                className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-5 py-2.5 text-sm font-medium text-white shadow-[0_0_24px_-6px_rgba(139,92,246,0.9)] transition-all hover:bg-violet-500"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-violet-600 px-5 text-sm font-medium text-white shadow-[0_0_24px_-6px_rgba(139,92,246,0.9)] transition-all hover:bg-violet-500"
               >
-                {language === 'en' ? 'Open MIZAN Vault' : 'Buka MIZAN Vault'}
+                {tr(language, 'Buka MIZAN Vault', 'Open MIZAN Vault')}
                 <ArrowRight className="h-4 w-4" />
               </button>
               <button
-                onClick={() => setActiveModule('gotong-royong')}
-                className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-5 py-2.5 text-sm font-medium text-cyan-200 transition-colors hover:border-cyan-400/60 hover:bg-cyan-500/15"
+                onClick={() => openShareModal('civilization')}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 text-sm font-medium text-amber-200 transition-colors hover:bg-amber-500/20"
               >
-                {language === 'en' ? 'Explore Needs Map' : 'Jelajahi Peta Kebutuhan'}
+                <Share2 className="h-4 w-4" />
+                {UI_COPY.shareStats[language]}
               </button>
             </div>
 
-            {/* Selected Globe Hub Readout */}
             <div className="border-t border-slate-700/60 pt-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <p className="text-xs text-slate-400">Active Globe Hub</p>
+                  <p className="text-xs text-slate-400">
+                    {tr(language, 'Simpul Globe Aktif', 'Active Globe Hub')}
+                  </p>
                   <p className="font-display text-lg font-medium text-amber-300">
                     {selectedCity.name}, {selectedCity.country}
                   </p>
@@ -71,12 +128,12 @@ export function CommandCenter() {
                   {selectedCity.primaryRole}
                 </p>
               </div>
-              <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs font-mono-tabular text-slate-300">
-                <span>{selectedCity.pioneers.toLocaleString()} Pioneers</span>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs font-mono-tabular text-slate-300">
+                <span>{selectedCity.pioneers.toLocaleString()} {tr(language, 'Pionir', 'Pioneers')}</span>
                 <span aria-hidden="true" className="text-slate-600">·</span>
-                <span>{selectedCity.shops} Active Shops</span>
+                <span>{selectedCity.shops} {tr(language, 'Warung', 'Shops')}</span>
                 <span aria-hidden="true" className="text-slate-600">·</span>
-                <span>Avg Trust {selectedCity.trustAvg}/1000</span>
+                <span>Trust {selectedCity.trustAvg}/1000</span>
               </div>
             </div>
           </div>
@@ -85,6 +142,7 @@ export function CommandCenter() {
             <SovereignGlobe
               selectedCityId={selectedCity.id}
               onSelectCity={(city) => setSelectedCity(city)}
+              pulseCity={activeCityPulse}
             />
             <div className="mt-2 flex flex-wrap justify-center gap-2">
               {GLOBE_CITIES.map((city) => {
@@ -93,7 +151,7 @@ export function CommandCenter() {
                   <button
                     key={city.id}
                     onClick={() => setSelectedCity(city)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-mono-tabular transition-colors whitespace-nowrap ${
+                    className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-mono-tabular transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/50'
                         : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
@@ -108,82 +166,157 @@ export function CommandCenter() {
         </div>
       </section>
 
-      {/* 5 Live Animated KPI Counters */}
+      {/* 5 Animated KPI Counters */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="psl-panel psl-panel-interactive rounded-xl p-5">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>{language === 'en' ? 'Verified Pioneers' : 'Pionir Terverifikasi'}</span>
+            <span>{tr(language, 'Pionir Terverifikasi', 'Verified Pioneers')}</span>
             <Users className="h-4 w-4 text-violet-400" />
           </div>
           <p className="mt-3 text-2xl font-semibold text-slate-50">
             <AnimatedCounter value={verifiedCount} />
           </p>
-          <p className="mt-1 text-xs text-emerald-400">Human-vouched KYC</p>
+          <p className="mt-1 text-xs text-emerald-400">
+            {tr(language, 'KYC terverifikasi manusia', 'Human-vouched KYC')}
+          </p>
         </div>
 
         <div className="psl-panel psl-panel-interactive rounded-xl p-5">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>{language === 'en' ? 'Active Shops' : 'Warung Aktif'}</span>
+            <span>{tr(language, 'Warung Aktif', 'Active Shops')}</span>
             <Store className="h-4 w-4 text-amber-400" />
           </div>
           <p className="mt-3 text-2xl font-semibold text-slate-50">
             <AnimatedCounter value={activeShops} />
           </p>
-          <p className="mt-1 text-xs text-slate-400">Accepting Pi daily</p>
+          <p className="mt-1 text-xs text-slate-400">
+            {tr(language, 'Menerima Pi harian', 'Accepting Pi daily')}
+          </p>
         </div>
 
         <div className="psl-panel psl-panel-interactive rounded-xl p-5">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>{language === 'en' ? 'Pi in Real Economy' : 'Pi di Ekonomi Nyata'}</span>
+            <span>{tr(language, 'Pi di Ekonomi Nyata', 'Pi in Real Economy')}</span>
             <Landmark className="h-4 w-4 text-amber-400" />
           </div>
           <p className="mt-3 text-2xl font-semibold text-amber-300">
             <AnimatedCounter value={piCirculating} decimals={1} suffix=" Pi" />
           </p>
-          <p className="mt-1 text-xs text-slate-400">Goods, farms & skills</p>
+          <p className="mt-1 text-xs text-slate-400">
+            {tr(language, 'Pangan, energi & keahlian', 'Goods, farms & skills')}
+          </p>
         </div>
 
         <div className="psl-panel psl-panel-interactive rounded-xl p-5">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>{language === 'en' ? 'Avg Trust Score' : 'Rata-rata Skor MIZAN'}</span>
+            <span>{tr(language, 'Rata-rata Skor MIZAN', 'Avg Trust Score')}</span>
             <ShieldCheck className="h-4 w-4 text-cyan-400" />
           </div>
           <p className="mt-3 text-2xl font-semibold text-cyan-300">
             <AnimatedCounter value={avgTrust} suffix="/1000" />
           </p>
-          <p className="mt-1 text-xs text-slate-400">MIZAN Vault index</p>
+          <p className="mt-1 text-xs text-slate-400">
+            {tr(language, 'Mesin skor hidup', 'Live score engine')}
+          </p>
         </div>
 
         <div className="psl-panel psl-panel-interactive rounded-xl p-5">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>{language === 'en' ? 'Villages Connected' : 'Desa Terhubung'}</span>
+            <span>{tr(language, 'Desa Terhubung', 'Villages Connected')}</span>
             <Globe2 className="h-4 w-4 text-violet-400" />
           </div>
           <p className="mt-3 text-2xl font-semibold text-slate-50">
             <AnimatedCounter value={villagesConnected} />
           </p>
-          <p className="mt-1 text-xs text-slate-400">7 global anchor hubs</p>
+          <p className="mt-1 text-xs text-slate-400">
+            {tr(language, '7 simpul jangkar global', '7 global anchor hubs')}
+          </p>
         </div>
       </section>
 
-      {/* Live Activity Feed + Manifesto & Module Jump */}
+      {/* Civilization Health Index (14 days) */}
+      <section className="psl-panel-cyan rounded-2xl p-6">
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
+          <div className="space-y-2 lg:col-span-4">
+            <div className="flex items-center gap-2 text-xs font-mono-tabular text-cyan-300">
+              <Activity className="h-4 w-4" />
+              {UI_COPY.civHealth[language].toUpperCase()}
+            </div>
+            <p className="text-4xl font-semibold text-slate-50">
+              <AnimatedCounter value={civilizationHealthIndex} />
+              <span className="ml-1 text-base font-normal text-slate-400">/ 100</span>
+            </p>
+            <p className="text-xs leading-relaxed text-slate-300">
+              {tr(
+                language,
+                'Gabungan aktifnya warung, kebutuhan terpenuhi, pendanaan kas komunitas, simpul mesh online, dan rata-rata skor kepercayaan.',
+                'Combined measure of active shops, fulfilled needs, treasury funding, online mesh nodes, and average trust score.'
+              )}
+            </p>
+          </div>
+          <div className="h-48 w-full lg:col-span-8">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData}>
+                <defs>
+                  <linearGradient id="healthGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#22D3EE" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#22D3EE" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="rgba(148,163,184,0.08)" strokeDasharray="3 3" />
+                <XAxis dataKey="day" stroke="#64748B" fontSize={11} />
+                <YAxis domain={[60, 100]} stroke="#64748B" fontSize={11} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#080D1B',
+                    border: '1px solid rgba(34,211,238,0.35)',
+                    borderRadius: '10px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="index"
+                  name={UI_COPY.civHealth[language]}
+                  stroke="#22D3EE"
+                  strokeWidth={2.2}
+                  fill="url(#healthGrad)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </section>
+
+      {/* Live Pulse Feed + Manifesto & Quick Modules */}
       <section className="grid gap-6 lg:grid-cols-12">
-        {/* Live stream */}
         <div className="psl-panel rounded-2xl p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3">
             <h2 className="font-display text-lg font-medium tracking-wide text-slate-100">
-              {language === 'en' ? 'Live Civilization Feed' : 'Aktivitas Peradaban Langsung'}
+              {tr(language, 'Denyut Peradaban Langsung', 'Live Civilization Pulse')}
             </h2>
-            <span className="font-mono-tabular text-xs text-cyan-300">Streaming</span>
+            <span className="font-mono-tabular text-xs text-amber-300">
+              {tr(language, 'Aksi Anda disorot emas', 'Your actions in gold')}
+            </span>
           </div>
           <div className="divide-y divide-slate-800/60">
-            {activityFeed.slice(0, 7).map((evt) => (
-              <div key={evt.id} className="flex items-start justify-between gap-4 py-3 text-sm">
+            {activityFeed.slice(0, 8).map((evt) => (
+              <div
+                key={evt.id}
+                className={`flex items-start justify-between gap-4 py-3 text-sm ${
+                  evt.isUserAction
+                    ? 'rounded-lg bg-amber-500/8 px-3 -mx-3 border border-amber-400/25'
+                    : ''
+                }`}
+              >
                 <div className="min-w-0">
-                  <p className="text-slate-200">
-                    {language === 'en' ? evt.message : evt.messageId}
+                  <p className={evt.isUserAction ? 'font-medium text-amber-100' : 'text-slate-200'}>
+                    {language === 'id' ? evt.messageId : evt.message}
                   </p>
                   <p className="mt-0.5 text-xs font-mono-tabular text-slate-500">
+                    {evt.isUserAction ? (
+                      <span className="text-amber-300">{UI_COPY.yourAction[language]} · </span>
+                    ) : null}
                     {evt.location} · {evt.category} · {evt.timestamp}
                   </p>
                 </div>
@@ -197,19 +330,20 @@ export function CommandCenter() {
           </div>
         </div>
 
-        {/* Manifesto & Quick Access */}
         <div className="flex flex-col gap-6 lg:col-span-5">
           <div className="psl-panel-gold rounded-2xl p-6">
             <p className="font-mono-tabular text-xs tracking-[0.18em] text-amber-300">
-              SOVEREIGN MANIFESTO
+              {tr(language, 'MANIFESTO KEDAULATAN', 'SOVEREIGN MANIFESTO')}
             </p>
             <h2 className="mt-2 font-display text-2xl font-semibold text-slate-50">
-              They have servers. We have humanity.
+              {UI_COPY.manifestoHeroTitle[language]}
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-slate-300">
-              Core infrastructure coordinates code and consensus. Pioneers bring physical reality:
-              rice granaries in Luragung, solar roofs in Majalengka, workshops in Cirebon, and
-              human trust verified across Kuala Lumpur, Manila, and Lagos.
+              {tr(
+                language,
+                'Tim inti mengelola kode dan server. Pionir menghadirkan realitas fisik: lumbung beras di Luragung, panel surya di Majalengka, bengkel di Cirebon, serta kepercayaan antar-manusia lintas Kuala Lumpur, Manila, dan Lagos.',
+                'Core infrastructure coordinates code and consensus. Pioneers bring physical reality: rice granaries in Luragung, solar roofs in Majalengka, workshops in Cirebon, and human trust across Kuala Lumpur, Manila, and Lagos.'
+              )}
             </p>
           </div>
 

@@ -3,16 +3,16 @@ import { CheckCircle2, Handshake, Plus, X } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { WestJavaMap } from '../components/WestJavaMap';
 import { usePSL } from '../context/PSLContext';
+import { tr } from '../i18n/translations';
 import { NeedItem } from '../types';
 
 export function GotongRoyongMap() {
-  const { needs, addNeed, offerHelpOnNeed, payNeed, language } = usePSL();
+  const { needs, addNeed, offerHelpOnNeed, payNeed, language, highlightTarget } = usePSL();
   const [selectedId, setSelectedId] = useState<string | null>(needs[0]?.id ?? null);
   const [categoryFilter, setCategoryFilter] = useState<'All' | NeedItem['category']>('All');
   const [postOpen, setPostOpen] = useState(false);
   const [matchingId, setMatchingId] = useState<string | null>(null);
 
-  // Post need form state
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('Luragung');
   const [category, setCategory] = useState<NeedItem['category']>('Food');
@@ -20,36 +20,49 @@ export function GotongRoyongMap() {
   const [rewardPi, setRewardPi] = useState('8.5');
   const [urgency, setUrgency] = useState<NeedItem['urgency']>('Normal');
   const [details, setDetails] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const filteredNeeds = useMemo(
     () => needs.filter((n) => categoryFilter === 'All' || n.category === categoryFilter),
     [needs, categoryFilter]
   );
 
-  const selectedNeed = needs.find((n) => n.id === selectedId) ?? filteredNeeds[0] ?? null;
+  const activeHighlight =
+    highlightTarget?.module === 'gotong-royong' ? highlightTarget.id : null;
+  const selectedNeed =
+    needs.find((n) => n.id === (activeHighlight ?? selectedId)) ?? filteredNeeds[0] ?? null;
 
   const handleOfferHelp = (needId: string) => {
     setMatchingId(needId);
     window.setTimeout(() => {
       offerHelpOnNeed(needId);
       setMatchingId(null);
-    }, 950);
+    }, 750);
   };
 
   const handlePost = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || title.trim().length < 5) {
+      setFormError(tr(language, 'Judul kebutuhan minimal 5 karakter.', 'Need title must be at least 5 characters.'));
+      return;
+    }
+    const reward = Number(rewardPi);
+    if (!Number.isFinite(reward) || reward < 0.5) {
+      setFormError(tr(language, 'Imbalan minimal 0.5 Pi.', 'Minimum offer is 0.5 Pi.'));
+      return;
+    }
+    setFormError(null);
     addNeed({
       title: title.trim(),
       titleId: title.trim(),
       category,
-      requesterName: 'You',
+      requesterName: 'H. Deden Kartawijaya',
       requesterHandle: '@deden.luragung',
       location,
       urgency,
-      rewardPi: Math.max(0.5, Number(rewardPi) || 1),
+      rewardPi: reward,
       quantity: quantity.trim() || '1 unit',
-      details: details.trim() || 'Posted directly to the West Java Gotong Royong network.',
+      details: details.trim() || tr(language, 'Dipublikasikan langsung ke peta Gotong Royong.', 'Posted to the Gotong Royong map.'),
     });
     setTitle('');
     setDetails('');
@@ -61,41 +74,40 @@ export function GotongRoyongMap() {
       <div className="flex flex-col justify-between gap-4 border-b border-slate-800/80 pb-5 sm:flex-row sm:items-end">
         <div>
           <p className="font-mono-tabular text-xs tracking-[0.2em] text-amber-300">
-            GOTONG ROYONG ECONOMY
+            {tr(language, 'EKONOMI GOTONG ROYONG', 'GOTONG ROYONG ECONOMY')}
           </p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-wide text-slate-50">
-            {language === 'en' ? 'Live Needs Map' : 'Peta Kebutuhan Langsung'}
+            {tr(language, 'Peta Kebutuhan Langsung', 'Live Needs Map')}
           </h1>
         </div>
         <button
           onClick={() => setPostOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-medium text-slate-950 transition-colors hover:bg-amber-400 whitespace-nowrap shrink-0"
         >
           <Plus className="h-4 w-4" />
-          {language === 'en' ? 'Post a Need' : 'Kirim Kebutuhan'}
+          {tr(language, 'Kirim Kebutuhan', 'Post a Need')}
         </button>
       </div>
 
-      {/* Category Filter */}
+      {/* Category filter */}
       <div className="flex flex-wrap gap-1.5">
         {(['All', 'Food', 'Transport', 'Service', 'Energy', 'Medical', 'Tools'] as const).map(
           (cat) => (
             <button
               key={cat}
               onClick={() => setCategoryFilter(cat)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[36px] rounded-lg px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                 categoryFilter === cat
                   ? 'bg-violet-500/25 text-white ring-1 ring-violet-400/40'
                   : 'bg-slate-900/60 text-slate-400 hover:text-slate-100'
               }`}
             >
-              {cat}
+              {cat === 'All' ? tr(language, 'Semua', 'All') : cat}
             </button>
           )
         )}
       </div>
 
-      {/* Map + Inspector */}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
           <WestJavaMap
@@ -112,10 +124,10 @@ export function GotongRoyongMap() {
                     {selectedNeed.location} · {selectedNeed.category} · {selectedNeed.createdAt}
                   </p>
                   <h2 className="mt-1 font-display text-xl font-semibold text-slate-50">
-                    {language === 'en' ? selectedNeed.title : selectedNeed.titleId}
+                    {language === 'id' ? selectedNeed.titleId : selectedNeed.title}
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    Requested by {selectedNeed.requesterName} ({selectedNeed.requesterHandle})
+                    {tr(language, 'Pemohon', 'Requester')}: {selectedNeed.requesterName} ({selectedNeed.requesterHandle})
                   </p>
                 </div>
                 <div className="text-right">
@@ -138,16 +150,16 @@ export function GotongRoyongMap() {
                     className="mt-5 flex items-center gap-3 rounded-xl bg-violet-500/15 px-4 py-3 text-sm text-violet-200"
                   >
                     <Handshake className="h-4 w-4 animate-pulse text-amber-300" />
-                    <span>Verifying proximity & MIZAN reputation match...</span>
+                    <span>{tr(language, 'Memverifikasi kedekatan & reputasi MIZAN...', 'Verifying proximity & MIZAN reputation...')}</span>
                   </motion.div>
                 ) : selectedNeed.status === 'Open' ? (
                   <motion.div key="open" className="mt-5 flex flex-wrap gap-3">
                     <button
                       onClick={() => handleOfferHelp(selectedNeed.id)}
-                      className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500"
+                      className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-medium text-white hover:bg-violet-500"
                     >
                       <Handshake className="h-4 w-4" />
-                      Offer Help & Match
+                      {tr(language, 'Tawarkan Bantuan & Cocokkan', 'Offer Help & Match')}
                     </button>
                   </motion.div>
                 ) : selectedNeed.status === 'Matched' ? (
@@ -156,22 +168,20 @@ export function GotongRoyongMap() {
                     className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800/70 pt-4"
                   >
                     <p className="text-sm text-violet-200">
-                      Matched with <span className="font-medium text-white">{selectedNeed.helperName}</span>
+                      {tr(language, 'Cocok dengan', 'Matched with')}{' '}
+                      <span className="font-medium text-white">{selectedNeed.helperName}</span>
                     </p>
                     <button
                       onClick={() => payNeed(selectedNeed.id)}
-                      className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                      className="min-h-[42px] rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-500"
                     >
-                      Settle {selectedNeed.rewardPi.toFixed(2)} Pi
+                      {tr(language, 'Selesaikan & Bayar', 'Fulfill & Pay')} {selectedNeed.rewardPi.toFixed(2)} Pi
                     </button>
                   </motion.div>
                 ) : (
-                  <motion.div
-                    key="done"
-                    className="mt-5 flex items-center gap-2 text-sm text-emerald-400"
-                  >
+                  <motion.div key="done" className="mt-5 flex items-center gap-2 text-sm text-emerald-400">
                     <CheckCircle2 className="h-4 w-4" />
-                    Completed & settled in Pi
+                    {tr(language, 'Selesai dibayar — skor kedua Pionir naik!', 'Settled in Pi — both Pioneers gained trust score!')}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -179,64 +189,79 @@ export function GotongRoyongMap() {
           )}
         </div>
 
-        {/* Live Needs Feed */}
+        {/* Feed */}
         <div className="psl-panel rounded-2xl p-6 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3">
             <h2 className="font-display text-lg font-medium text-slate-100">
-              Today&apos;s Live Requests
+              {tr(language, 'Daftar Kebutuhan Hari Ini', 'Today\'s Live Requests')}
             </h2>
             <span className="font-mono-tabular text-xs text-slate-400">
-              {filteredNeeds.length} active
+              {filteredNeeds.length} {tr(language, 'item', 'items')}
             </span>
           </div>
-          <div className="space-y-3">
-            {filteredNeeds.map((need) => {
-              const isSelected = selectedNeed?.id === need.id;
-              return (
-                <button
-                  key={need.id}
-                  onClick={() => setSelectedId(need.id)}
-                  className={`w-full rounded-xl p-4 text-left transition-all ${
-                    isSelected
-                      ? 'border border-amber-400/50 bg-amber-500/10'
-                      : 'border border-slate-800/70 bg-slate-900/40 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-medium text-slate-100">
-                      {language === 'en' ? need.title : need.titleId}
-                    </p>
-                    <span className="shrink-0 font-mono-tabular text-xs font-medium text-amber-300">
-                      {need.rewardPi.toFixed(1)} Pi
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-slate-400">
-                    <span>{need.location}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{need.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span
-                      className={
-                        need.status === 'Completed'
-                          ? 'text-emerald-400'
-                          : need.status === 'Matched'
-                          ? 'text-violet-300'
-                          : need.urgency === 'High'
-                          ? 'text-amber-300'
-                          : 'text-cyan-300'
-                      }
-                    >
-                      {need.status}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          {filteredNeeds.length === 0 ? (
+            <div className="py-10 text-center text-sm text-slate-400">
+              <p>{tr(language, 'Belum ada kebutuhan pada kategori ini.', 'No requests in this category yet.')}</p>
+              <button
+                onClick={() => setCategoryFilter('All')}
+                className="mt-3 text-xs text-cyan-300 underline"
+              >
+                {tr(language, 'Tampilkan semua kategori', 'Show all categories')}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredNeeds.map((need) => {
+                const isSelected = selectedNeed?.id === need.id;
+                const isHighlighted = activeHighlight === need.id;
+                return (
+                  <button
+                    key={need.id}
+                    onClick={() => setSelectedId(need.id)}
+                    className={`w-full rounded-xl p-4 text-left transition-all ${
+                      isHighlighted
+                        ? 'border border-amber-400 bg-amber-500/15 shadow-[0_0_24px_-8px_rgba(251,191,36,0.8)]'
+                        : isSelected
+                        ? 'border border-amber-400/50 bg-amber-500/10'
+                        : 'border border-slate-800/70 bg-slate-900/40 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium text-slate-100">
+                        {language === 'id' ? need.titleId : need.title}
+                      </p>
+                      <span className="shrink-0 font-mono-tabular text-xs font-medium text-amber-300">
+                        {need.rewardPi.toFixed(1)} Pi
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-slate-400">
+                      <span>{need.location}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{need.category}</span>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={
+                          need.status === 'Completed'
+                            ? 'text-emerald-400'
+                            : need.status === 'Matched'
+                            ? 'text-violet-300'
+                            : need.urgency === 'High'
+                            ? 'text-amber-300'
+                            : 'text-cyan-300'
+                        }
+                      >
+                        {need.status}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Post a Need Modal */}
+      {/* Post Need Modal */}
       <AnimatePresence>
         {postOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -256,7 +281,7 @@ export function GotongRoyongMap() {
             >
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="font-display text-lg font-medium text-slate-100">
-                  Post a Gotong Royong Need
+                  {tr(language, 'Kirim Kebutuhan Gotong Royong', 'Post a Gotong Royong Need')}
                 </h3>
                 <button
                   type="button"
@@ -267,18 +292,22 @@ export function GotongRoyongMap() {
                 </button>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-400">What is needed?</label>
+                <label className="mb-1 block text-xs text-slate-400">
+                  {tr(language, 'Apa yang dibutuhkan?', 'What is needed?')}
+                </label>
                 <input
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. 20 kg rice delivery to Cikaso"
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setFormError(null);
+                  }}
+                  placeholder={tr(language, 'cth. Antar 20 kg beras ke Cikaso', 'e.g. 20 kg rice delivery to Cikaso')}
                   className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-amber-500/60"
-                  required
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Location</label>
+                  <label className="mb-1 block text-xs text-slate-400">{tr(language, 'Lokasi', 'Location')}</label>
                   <select
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
@@ -292,7 +321,7 @@ export function GotongRoyongMap() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Category</label>
+                  <label className="mb-1 block text-xs text-slate-400">{tr(language, 'Kategori', 'Category')}</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as NeedItem['category'])}
@@ -309,7 +338,7 @@ export function GotongRoyongMap() {
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Quantity</label>
+                  <label className="mb-1 block text-xs text-slate-400">{tr(language, 'Jumlah', 'Quantity')}</label>
                   <input
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
@@ -317,7 +346,7 @@ export function GotongRoyongMap() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Offer (Pi)</label>
+                  <label className="mb-1 block text-xs text-slate-400">{tr(language, 'Imbalan (Pi)', 'Offer (Pi)')}</label>
                   <input
                     type="number"
                     step="0.5"
@@ -328,7 +357,7 @@ export function GotongRoyongMap() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-400">Urgency</label>
+                  <label className="mb-1 block text-xs text-slate-400">{tr(language, 'Urgensi', 'Urgency')}</label>
                   <select
                     value={urgency}
                     onChange={(e) => setUrgency(e.target.value as NeedItem['urgency'])}
@@ -340,7 +369,7 @@ export function GotongRoyongMap() {
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-400">Details</label>
+                <label className="mb-1 block text-xs text-slate-400">{tr(language, 'Keterangan', 'Details')}</label>
                 <textarea
                   rows={2}
                   value={details}
@@ -348,11 +377,12 @@ export function GotongRoyongMap() {
                   className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100"
                 />
               </div>
+              {formError && <p className="text-xs text-rose-400">{formError}</p>}
               <button
                 type="submit"
-                className="w-full rounded-lg bg-amber-500 py-2.5 text-sm font-medium text-slate-950 hover:bg-amber-400"
+                className="min-h-[44px] w-full rounded-lg bg-amber-500 text-sm font-medium text-slate-950 hover:bg-amber-400"
               >
-                Publish Need to Map
+                {tr(language, 'Publikasikan ke Peta', 'Publish Need to Map')}
               </button>
             </motion.form>
           </div>

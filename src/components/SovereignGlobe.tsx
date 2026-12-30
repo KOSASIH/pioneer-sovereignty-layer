@@ -5,6 +5,7 @@ import { GlobeCity } from '../types';
 interface SovereignGlobeProps {
   selectedCityId: string;
   onSelectCity: (city: GlobeCity) => void;
+  pulseCity?: { cityId: string; ts: number } | null;
 }
 
 const ARCS: [string, string][] = [
@@ -50,11 +51,13 @@ function rotatePoint(
   return { x: x1, y: y2, z: z2 };
 }
 
-export function SovereignGlobe({ selectedCityId, onSelectCity }: SovereignGlobeProps) {
+export function SovereignGlobe({ selectedCityId, onSelectCity, pulseCity }: SovereignGlobeProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef({ dragging: false, lastX: 0, lastY: 0 });
   const rotRef = useRef({ y: 2.35, x: 0.24 });
+  const pulseRef = useRef<{ cityId: string; ts: number } | null>(null);
+  pulseRef.current = pulseCity ?? null;
   const projectedRef = useRef<{ city: GlobeCity; sx: number; sy: number; z: number }[]>([]);
   const [hoveredCity, setHoveredCity] = useState<string | null>(null);
 
@@ -273,13 +276,27 @@ export function SovereignGlobe({ selectedCityId, onSelectCity }: SovereignGlobeP
         if (!visible) continue;
 
         const pulse = prefersReduced ? 0.5 : 0.5 + 0.5 * Math.sin(time * 0.004 + city.lon);
+        const eventPulse =
+          pulseRef.current &&
+          pulseRef.current.cityId === city.id &&
+          Date.now() - pulseRef.current.ts < 3200;
+
+        if (eventPulse && !prefersReduced) {
+          const elapsed = (Date.now() - (pulseRef.current?.ts ?? 0)) / 3200;
+          ctx.strokeStyle = `rgba(251, 191, 36, ${(1 - elapsed) * 0.9})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 8 + elapsed * 26, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
         // Pulse ring
-        ctx.strokeStyle = isSelected
-          ? `rgba(251, 191, 36, ${0.4 + pulse * 0.45})`
+        ctx.strokeStyle = isSelected || eventPulse
+          ? `rgba(251, 191, 36, ${0.45 + pulse * 0.45})`
           : `rgba(34, 211, 238, ${0.28 + pulse * 0.35})`;
-        ctx.lineWidth = isSelected ? 1.5 : 1;
+        ctx.lineWidth = isSelected || eventPulse ? 1.8 : 1;
         ctx.beginPath();
-        ctx.arc(sx, sy, (isSelected ? 7 : 5) + pulse * 6, 0, Math.PI * 2);
+        ctx.arc(sx, sy, (isSelected || eventPulse ? 7 : 5) + pulse * 6, 0, Math.PI * 2);
         ctx.stroke();
 
         // Core dot

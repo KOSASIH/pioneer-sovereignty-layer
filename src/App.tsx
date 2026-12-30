@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { Layout } from './components/Layout';
 import { LoadingShimmer } from './components/LoadingShimmer';
+import { ShareCardModal } from './components/ShareCardModal';
 import { StarfieldCanvas } from './components/StarfieldCanvas';
 import { ToastHost } from './components/ToastHost';
 import { WalletModal } from './components/WalletModal';
@@ -18,12 +19,26 @@ import { ReputationPassport } from './modules/ReputationPassport';
 import { ShopAIAgent } from './modules/ShopAIAgent';
 import { TimeSkillBank } from './modules/TimeSkillBank';
 
+function ModuleSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="h-10 w-2/3 rounded-xl psl-shimmer" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="h-28 rounded-xl psl-shimmer" />
+        <div className="h-28 rounded-xl psl-shimmer" />
+        <div className="h-28 rounded-xl psl-shimmer" />
+      </div>
+      <div className="h-64 rounded-2xl psl-shimmer" />
+    </div>
+  );
+}
+
 function PSLShell() {
-  const { activeModule } = usePSL();
+  const { activeModule, isModuleSwitching } = usePSL();
   const [booting, setBooting] = useState(true);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setBooting(false), 550);
+    const timer = window.setTimeout(() => setBooting(false), 450);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -32,6 +47,7 @@ function PSLShell() {
   }
 
   const renderModule = () => {
+    if (isModuleSwitching) return <ModuleSkeleton />;
     switch (activeModule) {
       case 'command':
         return <CommandCenter />;
@@ -64,11 +80,11 @@ function PSLShell() {
       <Layout>
         <AnimatePresence mode="wait">
           <motion.div
-            key={activeModule}
-            initial={{ opacity: 0, y: 10 }}
+            key={`${activeModule}-${isModuleSwitching ? 'loading' : 'ready'}`}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           >
             {renderModule()}
           </motion.div>
@@ -76,6 +92,7 @@ function PSLShell() {
       </Layout>
       <WalletModal />
       <GlobalSearchModal />
+      <ShareCardModal />
       <ToastHost />
     </div>
   );

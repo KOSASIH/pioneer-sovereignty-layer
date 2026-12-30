@@ -1,4 +1,4 @@
-import { Language, ModuleId } from '../types';
+import { Language, ModuleId, TrustBreakdown } from '../types';
 
 export interface NavItem {
   id: ModuleId;
@@ -21,41 +21,85 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export const GROUP_LABELS: Record<NavItem['group'], Record<Language, string>> = {
-  overview: { en: 'Overview', id: 'Ikhtisar' },
-  trust: { en: 'Trust Layer', id: 'Lapisan Kepercayaan' },
-  economy: { en: 'Real Economy', id: 'Ekonomi Nyata' },
-  infra: { en: 'Infrastructure', id: 'Infrastruktur' },
-  governance: { en: 'Governance', id: 'Tata Kelola' },
+  overview: { id: 'Ikhtisar', en: 'Overview' },
+  trust: { id: 'Lapisan Kepercayaan', en: 'Trust Layer' },
+  economy: { id: 'Ekonomi Nyata', en: 'Real Economy' },
+  infra: { id: 'Infrastruktur', en: 'Infrastructure' },
+  governance: { id: 'Tata Kelola', en: 'Governance' },
+};
+
+export const TRUST_LEVEL_LABELS: Record<TrustBreakdown['levelKey'], Record<Language, string>> = {
+  new: { id: 'Pionir Baru', en: 'New Pioneer' },
+  trusted: { id: 'Pionir Terpercaya', en: 'Trusted Pioneer' },
+  guardian: { id: 'Penjaga', en: 'Guardian' },
+  elder: { id: 'Sesepuh Berdaulat', en: 'Sovereign Elder' },
+};
+
+export const SCAM_CATEGORY_LABELS: Record<string, Record<Language, string>> = {
+  janji_hasil_tetap: { id: 'Janji Hasil Tetap', en: 'Fixed Return Promise' },
+  minta_passphrase: { id: 'Minta Passphrase', en: 'Passphrase Phishing' },
+  akun_palsu: { id: 'Akun Palsu / Tiruan', en: 'Impersonation / Fake Account' },
+  penipuan_lainnya: { id: 'Penipuan Lainnya', en: 'Other Fraud' },
+};
+
+export const TX_STATUS_LABELS: Record<string, Record<Language, string>> = {
+  settled: { id: 'Selesai', en: 'Settled' },
+  pending: { id: 'Menunggu', en: 'Pending' },
+  'offline-queued': { id: 'Antri Offline', en: 'Offline Queued' },
 };
 
 export const UI_COPY = {
-  searchPlaceholder: { en: 'Search Pioneers, shops, needs, skills...', id: 'Cari Pionir, warung, kebutuhan, keahlian...' },
-  manifestoHeroTitle: { en: 'They have servers. We have humanity.', id: 'Mereka punya server. Kita punya kemanusiaan.' },
+  searchPlaceholder: {
+    id: 'Cari Pionir, warung, kebutuhan, keahlian, proyek...',
+    en: 'Search Pioneers, shops, needs, skills, projects...',
+  },
+  manifestoHeroTitle: {
+    id: 'Mereka punya server. Kita punya kemanusiaan.',
+    en: 'They have servers. We have humanity.',
+  },
   manifestoHeroSub: {
-    en: 'A server can be copied. A civilization built by verified Pioneers, real shops, rice reserves, solar grids, and human trust cannot.',
     id: 'Server bisa disalin. Peradaban yang dibangun oleh Pionir terverifikasi, warung nyata, cadangan beras, panel surya, dan kepercayaan manusia tidak bisa disalin.',
+    en: 'A server can be copied. A civilization built by verified Pioneers, real shops, rice reserves, solar grids, and human trust cannot.',
   },
   footerManifesto: {
-    en: 'From a small vault, to a trust layer, to a people\'s economy.',
     id: 'Dari sebuah brankas kecil, menjadi lapisan kepercayaan, menuju ekonomi rakyat.',
+    en: 'From a small vault, to a trust layer, to a people\'s economy.',
   },
-  wallet: { en: 'Wallet', id: 'Dompet' },
-  sendPi: { en: 'Send Pi', id: 'Kirim Pi' },
-  receivePi: { en: 'Receive Pi', id: 'Terima Pi' },
-  balance: { en: 'Available Balance', id: 'Saldo Tersedia' },
-  internetOnline: { en: 'Internet: ON', id: 'Internet: AKTIF' },
-  internetOffline: { en: 'Internet: OFF', id: 'Internet: MATI' },
-  syncQueue: { en: 'Sync & Settle', id: 'Sinkron & Selesaikan' },
-  treasuryQuote: { en: 'The bank is the people themselves.', id: 'Banknya adalah rakyat itu sendiri.' },
+  offlineBanner: {
+    id: 'MODE OFFLINE — Jaringan Mesh Aktif',
+    en: 'OFFLINE MODE — Mesh Active',
+  },
+  offlineBannerSub: {
+    id: 'Semua pembayaran Pi masuk antrian lokal dan akan disinkronkan saat internet kembali aktif.',
+    en: 'All Pi payments are queued locally and will settle automatically when internet returns.',
+  },
+  syncNow: { id: 'Sinkron Sekarang', en: 'Sync Now' },
+  syncing: { id: 'Menyinkronkan...', en: 'Syncing...' },
+  walletTitle: { id: 'Dompet Berdaulat MIZAN', en: 'MIZAN Sovereign Wallet' },
+  sendPi: { id: 'Kirim Pi', en: 'Send Pi' },
+  receivePi: { id: 'Terima Pi', en: 'Receive Pi' },
+  balance: { id: 'Saldo Tersedia', en: 'Available Balance' },
+  history: { id: 'Riwayat Transaksi', en: 'Transaction History' },
+  internetOnline: { id: 'Internet: AKTIF', en: 'Internet: ON' },
+  internetOffline: { id: 'Internet: MATI', en: 'Internet: OFF' },
+  syncQueue: { id: 'Sinkron & Selesaikan', en: 'Sync & Settle' },
+  treasuryQuote: { id: 'Banknya adalah rakyat itu sendiri.', en: 'The bank is the people themselves.' },
   passportQuote: {
-    en: 'Trusted because of track record, not documents.',
     id: 'Dipercaya karena rekam jejak, bukan dokumen.',
+    en: 'Trusted because of track record, not documents.',
   },
+  sharePassport: { id: 'Bagikan Paspor Saya', en: 'Share My Passport' },
+  shareStats: { id: 'Bagikan Statistik Peradaban', en: 'Share Civilization Stats' },
+  copyCaptionId: { id: 'Salin Caption (ID)', en: 'Copy Caption (ID)' },
+  copyCaptionEn: { id: 'Salin Caption (EN)', en: 'Copy Caption (EN)' },
+  confirm: { id: 'Konfirmasi', en: 'Confirm' },
+  cancel: { id: 'Batal', en: 'Cancel' },
+  resetDemo: { id: 'Reset Data Demo', en: 'Reset Demo Data' },
+  civHealth: { id: 'Indeks Kesehatan Peradaban', en: 'Civilization Health Index' },
+  yourAction: { id: 'Aksi Anda', en: 'Your Action' },
+  trustEngine: { id: 'Rincian Mesin Skor Kepercayaan', en: 'Trust Score Engine Breakdown' },
 };
 
-export const SCAM_CATEGORY_LABELS: Record<string, { en: string; id: string }> = {
-  janji_hasil_tetap: { en: 'Fixed Return Promise', id: 'Janji Hasil Tetap' },
-  minta_passphrase: { en: 'Passphrase Phishing', id: 'Minta Passphrase' },
-  akun_palsu: { en: 'Impersonation / Fake Account', id: 'Akun Palsu' },
-  penipuan_lainnya: { en: 'Other Fraud', id: 'Penipuan Lainnya' },
-};
+export function tr(lang: Language, idText: string, enText: string) {
+  return lang === 'id' ? idText : enText;
+}

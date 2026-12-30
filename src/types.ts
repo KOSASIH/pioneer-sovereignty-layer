@@ -1,4 +1,4 @@
-export type Language = 'en' | 'id';
+export type Language = 'id' | 'en';
 
 export type ModuleId =
   | 'command'
@@ -18,10 +18,23 @@ export type ScamCategory =
   | 'akun_palsu'
   | 'penipuan_lainnya';
 
+export type TxStatus = 'settled' | 'pending' | 'offline-queued';
+
 export interface TrustHistoryPoint {
   month: string;
   score: number;
   note: string;
+}
+
+export interface TrustBreakdown {
+  identityVerified: number;
+  transactionsCompleted: number;
+  needsFulfilled: number;
+  communityVouches: number;
+  accountAge: number;
+  scamPenalty: number;
+  total: number;
+  levelKey: 'new' | 'trusted' | 'guardian' | 'elder';
 }
 
 export interface Pioneer {
@@ -35,7 +48,9 @@ export interface Pioneer {
   trustScore: number;
   joinedDate: string;
   tradesCompleted: number;
+  needsFulfilled: number;
   piVolume: number;
+  scamReportsAgainst: number;
   scamShieldStatus: 'Clean' | 'Watched' | 'Flagged';
   badges: string[];
   vouchedBy: number;
@@ -51,6 +66,7 @@ export interface ScamReport {
   description: string;
   timestamp: string;
   status: 'Open' | 'Resolved' | 'Dismissed';
+  penaltyApplied: number;
 }
 
 export interface NeedItem {
@@ -67,6 +83,7 @@ export interface NeedItem {
   quantity: string;
   status: 'Open' | 'Matched' | 'Completed';
   helperName?: string;
+  helperHandle?: string;
   createdAt: string;
   details: string;
 }
@@ -78,6 +95,7 @@ export interface ShopProduct {
   stock: number;
   unit: string;
   pricePi: number;
+  minPricePi: number;
   priceIdr: number;
   reorderLevel: number;
   soldToday: number;
@@ -105,6 +123,7 @@ export interface TreasuryProject {
   location: string;
   category: 'Retail' | 'Food Reserve' | 'Energy' | 'Agriculture';
   description: string;
+  descriptionId: string;
   targetPi: number;
   fundedPi: number;
   contributors: number;
@@ -135,7 +154,7 @@ export interface MeshTransaction {
   amountPi: number;
   memo: string;
   timestamp: string;
-  status: 'Settled' | 'Queued Offline' | 'Syncing';
+  status: TxStatus;
   hopPath: string[];
 }
 
@@ -170,6 +189,7 @@ export interface SkillListing {
   reputation: number;
   completedSessions: number;
   summary: string;
+  summaryId: string;
   nextSlot: string;
 }
 
@@ -183,6 +203,7 @@ export interface SkillBooking {
   bookedAt: string;
   slot: string;
   note: string;
+  status: TxStatus;
 }
 
 export interface PassportStamp {
@@ -195,24 +216,39 @@ export interface PassportStamp {
   code: string;
 }
 
+export interface PassportTimelineEvent {
+  id: string;
+  date: string;
+  type: 'commerce' | 'treasury' | 'need' | 'skill' | 'trust' | 'scam' | 'mesh';
+  titleId: string;
+  titleEn: string;
+  deltaTrust?: number;
+  amountPi?: number;
+  status?: TxStatus;
+}
+
 export interface ActivityEvent {
   id: string;
-  category: 'commerce' | 'treasury' | 'trust' | 'mesh' | 'skills' | 'needs';
+  category: 'commerce' | 'treasury' | 'trust' | 'mesh' | 'skills' | 'needs' | 'scam';
   message: string;
   messageId: string;
   location: string;
+  cityId?: string;
   amountPi?: number;
   timestamp: string;
+  isUserAction?: boolean;
 }
 
 export interface WalletTransaction {
   id: string;
   direction: 'in' | 'out';
+  type: 'transfer' | 'shop' | 'stake' | 'need' | 'skill' | 'credit';
   counterparty: string;
   amountPi: number;
   memo: string;
   timestamp: string;
   channel: 'Online' | 'Offline Mesh';
+  status: TxStatus;
 }
 
 export interface ToastMessage {
@@ -232,4 +268,11 @@ export interface GlobeCity {
   shops: number;
   trustAvg: number;
   primaryRole: string;
+}
+
+export interface HealthHistoryPoint {
+  day: string;
+  index: number;
+  activeShops: number;
+  trustAvg: number;
 }

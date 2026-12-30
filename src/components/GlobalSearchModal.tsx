@@ -1,8 +1,27 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Clock, MapPin, Search, ShieldCheck, Store, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Clock,
+  Landmark,
+  MapPin,
+  Search,
+  ShieldCheck,
+  Store,
+  X,
+} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { usePSL } from '../context/PSLContext';
-import { UI_COPY } from '../i18n/translations';
+import { UI_COPY, tr } from '../i18n/translations';
+import { ModuleId } from '../types';
+
+interface PaletteItem {
+  id: string;
+  entityId: string;
+  module: ModuleId;
+  category: 'pioneer' | 'need' | 'skill' | 'shop' | 'project';
+  title: string;
+  subtitle: string;
+}
 
 export function GlobalSearchModal() {
   const {
@@ -12,59 +31,116 @@ export function GlobalSearchModal() {
     shopProducts,
     needs,
     skills,
-    setActiveModule,
-    setSelectedPioneerId,
+    treasuryProjects,
+    jumpToResult,
     language,
   } = usePSL();
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
 
-  const results = useMemo(() => {
+  const items = useMemo<PaletteItem[]>(() => {
     const q = query.trim().toLowerCase();
-    const matchedPioneers = pioneers
-      .filter(
-        (p) =>
-          !q ||
-          p.name.toLowerCase().includes(q) ||
-          p.handle.toLowerCase().includes(q) ||
-          p.location.toLowerCase().includes(q)
-      )
-      .slice(0, 4);
+    const list: PaletteItem[] = [];
 
-    const matchedNeeds = needs
-      .filter(
-        (n) =>
-          !q ||
-          n.title.toLowerCase().includes(q) ||
-          n.titleId.toLowerCase().includes(q) ||
-          n.location.toLowerCase().includes(q)
-      )
-      .slice(0, 3);
+    pioneers
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q) || p.location.toLowerCase().includes(q))
+      .slice(0, 4)
+      .forEach((p) =>
+        list.push({
+          id: `pi-${p.id}`,
+          entityId: p.id,
+          module: 'vault',
+          category: 'pioneer',
+          title: p.name,
+          subtitle: `${p.handle} · ${p.location} · MIZAN ${p.trustScore}`,
+        })
+      );
 
-    const matchedSkills = skills
-      .filter(
-        (s) =>
-          !q ||
-          s.name.toLowerCase().includes(q) ||
-          s.profession.toLowerCase().includes(q) ||
-          s.location.toLowerCase().includes(q)
-      )
-      .slice(0, 3);
+    needs
+      .filter((n) => !q || n.title.toLowerCase().includes(q) || n.titleId.toLowerCase().includes(q) || n.location.toLowerCase().includes(q))
+      .slice(0, 3)
+      .forEach((n) =>
+        list.push({
+          id: `nd-${n.id}`,
+          entityId: n.id,
+          module: 'gotong-royong',
+          category: 'need',
+          title: language === 'id' ? n.titleId : n.title,
+          subtitle: `${n.location} · ${n.rewardPi.toFixed(1)} Pi · ${n.status}`,
+        })
+      );
 
-    const matchedProducts = shopProducts
-      .filter(
-        (p) =>
-          !q || p.name.toLowerCase().includes(q) || p.nameId.toLowerCase().includes(q)
-      )
-      .slice(0, 3);
+    treasuryProjects
+      .filter((t) => !q || t.title.toLowerCase().includes(q) || t.titleId.toLowerCase().includes(q) || t.location.toLowerCase().includes(q))
+      .slice(0, 3)
+      .forEach((t) =>
+        list.push({
+          id: `tr-${t.id}`,
+          entityId: t.id,
+          module: 'treasury',
+          category: 'project',
+          title: language === 'id' ? t.titleId : t.title,
+          subtitle: `${t.location} · ${t.fundedPi}/${t.targetPi} Pi`,
+        })
+      );
 
-    return { matchedPioneers, matchedNeeds, matchedSkills, matchedProducts };
-  }, [query, pioneers, needs, skills, shopProducts]);
+    skills
+      .filter((s) => !q || s.name.toLowerCase().includes(q) || s.profession.toLowerCase().includes(q) || s.professionId.toLowerCase().includes(q))
+      .slice(0, 3)
+      .forEach((s) =>
+        list.push({
+          id: `sk-${s.id}`,
+          entityId: s.id,
+          module: 'skills',
+          category: 'skill',
+          title: `${s.name} — ${language === 'id' ? s.professionId : s.profession}`,
+          subtitle: `${s.location} · ${s.ratePiPerHour} Pi/hr`,
+        })
+      );
 
-  const totalCount =
-    results.matchedPioneers.length +
-    results.matchedNeeds.length +
-    results.matchedSkills.length +
-    results.matchedProducts.length;
+    shopProducts
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.nameId.toLowerCase().includes(q))
+      .slice(0, 3)
+      .forEach((p) =>
+        list.push({
+          id: `sp-${p.id}`,
+          entityId: p.id,
+          module: 'shop-ai',
+          category: 'shop',
+          title: language === 'id' ? p.nameId : p.name,
+          subtitle: `Warung Berkah · ${p.stock} ${p.unit} · ${p.pricePi} Pi`,
+        })
+      );
+
+    return list;
+  }, [query, pioneers, needs, treasuryProjects, skills, shopProducts, language]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, searchModalOpen]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((i) => Math.min(items.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter' && items[activeIndex]) {
+      e.preventDefault();
+      const target = items[activeIndex];
+      jumpToResult(target.module, target.entityId);
+      setSearchModalOpen(false);
+    }
+  };
+
+  const iconFor = (cat: PaletteItem['category']) => {
+    if (cat === 'pioneer') return { Icon: ShieldCheck, color: 'text-cyan-400' };
+    if (cat === 'need') return { Icon: MapPin, color: 'text-amber-400' };
+    if (cat === 'project') return { Icon: Landmark, color: 'text-amber-300' };
+    if (cat === 'skill') return { Icon: Clock, color: 'text-violet-400' };
+    return { Icon: Store, color: 'text-emerald-400' };
+  };
 
   return (
     <AnimatePresence>
@@ -81,8 +157,8 @@ export function GlobalSearchModal() {
             initial={{ opacity: 0, scale: 0.97, y: -8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -8 }}
-            transition={{ duration: 0.18 }}
-            className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-cyan-500/30 bg-[#080D1B] shadow-2xl"
+            transition={{ duration: 0.16 }}
+            className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-cyan-500/35 bg-[#080D1B] shadow-2xl"
           >
             <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-3.5">
               <Search className="h-4 w-4 text-cyan-400" />
@@ -90,147 +166,57 @@ export function GlobalSearchModal() {
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={handleKeyDown}
                 placeholder={UI_COPY.searchPlaceholder[language]}
                 className="flex-1 bg-transparent text-sm text-slate-100 placeholder-slate-500 outline-none"
               />
               <button
                 onClick={() => setSearchModalOpen(false)}
                 className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                aria-label="Close search"
+                aria-label="Close command palette"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="max-h-[60vh] space-y-5 overflow-y-auto p-4">
-              {totalCount === 0 && (
-                <p className="py-8 text-center text-sm text-slate-400">
-                  No matches found for &ldquo;{query}&rdquo;.
+            <div className="max-h-[58vh] space-y-1 overflow-y-auto p-3">
+              {items.length === 0 ? (
+                <p className="py-10 text-center text-sm text-slate-400">
+                  {tr(language, `Tidak ada hasil untuk "${query}".`, `No results for "${query}".`)}
                 </p>
-              )}
-
-              {results.matchedPioneers.length > 0 && (
-                <div>
-                  <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-400">
-                    <ShieldCheck className="h-3.5 w-3.5 text-cyan-400" />
-                    Pioneers
-                  </p>
-                  <div className="space-y-1">
-                    {results.matchedPioneers.map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => {
-                          setSelectedPioneerId(p.id);
-                          setActiveModule('vault');
-                          setSearchModalOpen(false);
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-slate-800/70"
-                      >
-                        <div>
-                          <p className="font-medium text-slate-100">{p.name}</p>
-                          <p className="text-xs text-slate-400">
-                            {p.handle} · {p.location} · Score {p.trustScore}
-                          </p>
+              ) : (
+                items.map((item, idx) => {
+                  const { Icon, color } = iconFor(item.category);
+                  const active = idx === activeIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onClick={() => {
+                        jumpToResult(item.module, item.entityId);
+                        setSearchModalOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                        active ? 'bg-violet-500/20 text-white' : 'text-slate-300 hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Icon className={`h-4 w-4 shrink-0 ${color}`} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{item.title}</p>
+                          <p className="truncate text-xs text-slate-400">{item.subtitle}</p>
                         </div>
-                        <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                      </div>
+                      <ArrowRight className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-cyan-300' : 'text-slate-600'}`} />
+                    </button>
+                  );
+                })
               )}
+            </div>
 
-              {results.matchedNeeds.length > 0 && (
-                <div>
-                  <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-400">
-                    <MapPin className="h-3.5 w-3.5 text-amber-400" />
-                    Gotong Royong Needs
-                  </p>
-                  <div className="space-y-1">
-                    {results.matchedNeeds.map((n) => (
-                      <button
-                        key={n.id}
-                        onClick={() => {
-                          setActiveModule('gotong-royong');
-                          setSearchModalOpen(false);
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-slate-800/70"
-                      >
-                        <div>
-                          <p className="font-medium text-slate-100">
-                            {language === 'en' ? n.title : n.titleId}
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            {n.location} · {n.rewardPi.toFixed(1)} Pi
-                          </p>
-                        </div>
-                        <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {results.matchedSkills.length > 0 && (
-                <div>
-                  <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-400">
-                    <Clock className="h-3.5 w-3.5 text-violet-400" />
-                    Time & Skill Bank
-                  </p>
-                  <div className="space-y-1">
-                    {results.matchedSkills.map((s) => (
-                      <button
-                        key={s.id}
-                        onClick={() => {
-                          setActiveModule('skills');
-                          setSearchModalOpen(false);
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-slate-800/70"
-                      >
-                        <div>
-                          <p className="font-medium text-slate-100">
-                            {s.name} — {language === 'en' ? s.profession : s.professionId}
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            {s.location} · {s.ratePiPerHour} Pi/hr
-                          </p>
-                        </div>
-                        <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {results.matchedProducts.length > 0 && (
-                <div>
-                  <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-400">
-                    <Store className="h-3.5 w-3.5 text-emerald-400" />
-                    Warung Berkah Stock
-                  </p>
-                  <div className="space-y-1">
-                    {results.matchedProducts.map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => {
-                          setActiveModule('shop-ai');
-                          setSearchModalOpen(false);
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-slate-800/70"
-                      >
-                        <div>
-                          <p className="font-medium text-slate-100">
-                            {language === 'en' ? p.name : p.nameId}
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            {p.stock} {p.unit} · {p.pricePi} Pi
-                          </p>
-                        </div>
-                        <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+            <div className="flex items-center justify-between border-t border-slate-800/80 px-4 py-2 text-[11px] font-mono-tabular text-slate-500">
+              <span>↑↓ {tr(language, 'Navigasi', 'Navigate')} · Enter {tr(language, 'Buka', 'Open')}</span>
+              <span>Esc {tr(language, 'Tutup', 'Close')}</span>
             </div>
           </motion.div>
         </div>

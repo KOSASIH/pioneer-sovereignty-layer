@@ -13,136 +13,188 @@ import {
   YAxis,
 } from 'recharts';
 import { usePSL } from '../context/PSLContext';
-import { SHOP_SALES_CHART } from '../data/seedData';
+import { tr } from '../i18n/translations';
 
 interface ChatMsg {
   id: string;
   sender: 'customer' | 'agent';
   text: string;
   time: string;
-  offerPi?: number;
+  action?: { productId: string; label: string; qty: number; pricePi: number };
 }
 
 export function ShopAIAgent() {
-  const { shopProducts, shopCredits, recordShopSale, restockProduct, settleShopCredit, language } =
-    usePSL();
-  const [chatLang, setChatLang] = useState<'id' | 'en'>(language);
+  const {
+    shopProducts,
+    shopCredits,
+    shopSalesChart,
+    payShopPurchase,
+    restockProduct,
+    settleShopCredit,
+    walletBalance,
+    meshOnline,
+    language,
+    highlightTarget,
+  } = usePSL();
+
   const [input, setInput] = useState('');
+  const [typing, setTyping] = useState(false);
   const [messages, setMessages] = useState<ChatMsg[]>(() => [
     {
       id: 'm-1',
       sender: 'agent',
-      text:
-        language === 'id'
-          ? 'Selamat datang di Warung Berkah. Saya menjaga harga adil, stok beras, catatan kasbon, dan reputasi MIZAN. Mau pesan apa hari ini?'
-          : 'Welcome to Warung Berkah. I manage fair Pi pricing, rice inventory, credit tabs, and MIZAN reputation. What do you need today?',
-      time: '09:12',
+      text: tr(
+        language,
+        'Halo! Saya asisten AI Warung Berkah. Stok beras, minyak, telur, dan catatan kasbon tersambung langsung ke dompet Pi Anda.',
+        'Hello! I am the Warung Berkah AI agent. Rice stock, oil, eggs, and credit tabs are synced directly to your Pi wallet.'
+      ),
+      time: new Date().toTimeString().slice(0, 5),
     },
   ]);
 
-  const totalPiSales = useMemo(
-    () => SHOP_SALES_CHART.reduce((sum, p) => sum + p.piSales, 0),
-    []
-  );
-  const totalCashSales = useMemo(
-    () => SHOP_SALES_CHART.reduce((sum, p) => sum + p.cashEquivalentPi, 0),
-    []
-  );
+  const totalPiSales = useMemo(() => shopSalesChart.reduce((s, p) => s + p.piSales, 0), [shopSalesChart]);
+  const totalCashSales = useMemo(() => shopSalesChart.reduce((s, p) => s + p.cashEquivalentPi, 0), [shopSalesChart]);
   const ratioData = [
-    { name: 'Pi Settlements', value: Number(totalPiSales.toFixed(1)), color: '#8B5CF6' },
-    { name: 'Cash (Pi eq.)', value: Number(totalCashSales.toFixed(1)), color: '#F59E0B' },
+    { name: 'Pi', value: Number(totalPiSales.toFixed(1)), color: '#8B5CF6' },
+    { name: 'Tunai / Cash', value: Number(totalCashSales.toFixed(1)), color: '#F59E0B' },
   ];
 
-  const handleToggleChatLang = (lang: 'id' | 'en') => {
-    setChatLang(lang);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `lang-${Date.now()}`,
-        sender: 'agent',
-        text:
-          lang === 'id'
-            ? 'Mode Bahasa Indonesia aktif. Silakan tawar harga beras, minyak goreng, atau cek stok warung.'
-            : 'English negotiation mode active. Feel free to ask about rice prices, cooking oil, stock levels, or Pi discounts.',
-        time: new Date().toTimeString().slice(0, 5),
-      },
-    ]);
-  };
-
-  const replyAsAgent = (userText: string) => {
+  const generateReply = (userText: string): ChatMsg => {
     const q = userText.toLowerCase();
     const now = new Date().toTimeString().slice(0, 5);
-    let text = '';
-    let offerPi: number | undefined;
+    const rice = shopProducts[0];
+    const oil = shopProducts[1];
 
-    if (q.includes('beras') || q.includes('rice')) {
-      const rice = shopProducts[0];
-      if (q.includes('2') || q.includes('tawar') || q.includes('discount') || q.includes('lower') || q.includes('kurang')) {
-        offerPi = 2.25;
-        text =
-          chatLang === 'id'
-            ? `Beras Pandan Wangi 5kg stok ${rice.stock} karung. Harga normal ${rice.pricePi} Pi. Karena Anda membayar pakai Pi langsung di Warung Berkah, saya bisa kasih 2.25 Pi (hemat 0.15 Pi). Setuju?`
-            : `Pandan Wangi Rice 5kg has ${rice.stock} bags in stock. Listed at ${rice.pricePi} Pi. Since you are paying directly in Pi, I can offer 2.25 Pi (save 0.15 Pi). Shall I record it?`;
-      } else {
-        offerPi = rice.pricePi;
-        text =
-          chatLang === 'id'
-            ? `Stok Beras Pandan Wangi 5kg tersedia ${rice.stock} karung, harga ${rice.pricePi} Pi per karung (setara Rp ${rice.priceIdr.toLocaleString('id-ID')}). Mau ambil 1 atau tawar harga grosir?`
-            : `We have ${rice.stock} bags of Pandan Wangi Rice (5kg) at ${rice.pricePi} Pi each. Would you like to buy 1 bag or negotiate a Pioneer bundle?`;
-      }
-    } else if (q.includes('stok') || q.includes('stock') || q.includes('habis') || q.includes('low')) {
-      const low = shopProducts.filter((p) => p.stock <= p.reorderLevel);
-      text =
-        chatLang === 'id'
-          ? `Perlu restok segera: ${low.map((i) => `${i.nameId} (${i.stock} ${i.unit})`).join(', ')}. Semua barang lain aman.`
-          : `Low-stock alert: ${low.map((i) => `${i.name} (${i.stock} ${i.unit})`).join(', ')}. All other staples are healthy.`;
-    } else if (q.includes('minyak') || q.includes('oil')) {
-      const oil = shopProducts[1];
-      offerPi = oil.pricePi;
-      text =
-        chatLang === 'id'
-          ? `Minyak Goreng 1L tersedia ${oil.stock} bungkus di harga ${oil.pricePi} Pi. Bisa dibayar tunai atau Pi mesh offline.`
-          : `Cooking Oil (1L) has ${oil.stock} pouches left at ${oil.pricePi} Pi. Payable online or via offline mesh.`;
-    } else if (q.includes('hutang') || q.includes('kasbon') || q.includes('credit') || q.includes('debt')) {
+    // Check numeric negotiation offer e.g. "nego 2.0" or "tawar 1.9"
+    const numMatch = userText.match(/(\d+(?:[.,]\d+)?)/);
+    const offeredVal = numMatch ? Number(numMatch[1].replace(',', '.')) : null;
+
+    if (q.includes('utang') || q.includes('kasbon') || q.includes('debt') || q.includes('credit')) {
       const open = shopCredits.filter((c) => c.status === 'Active');
       const total = open.reduce((s, c) => s + c.amountPi, 0);
-      text =
-        chatLang === 'id'
-          ? `Saat ini ada ${open.length} kasbon aktif dengan total ${total.toFixed(2)} Pi. Semua dijamin kepercayaan komunitas MIZAN.`
-          : `There are currently ${open.length} active credit tabs totaling ${total.toFixed(2)} Pi, protected by MIZAN neighborhood accountability.`;
-    } else {
-      text =
-        chatLang === 'id'
-          ? 'Saya bisa bantu cek stok, tawar harga beras/minyak, rekap kasbon, dan catat penjualan Pi. Coba tanya: "Bisa kurang harga beras 5kg?" atau "Cek stok menipis".'
-          : 'I can check inventory, negotiate fair Pi pricing, review credit tabs, and log settlements. Try: "Can you discount 5kg rice?" or "Check low stock".';
+      return {
+        id: `a-${Date.now()}`,
+        sender: 'agent',
+        time: now,
+        text: tr(
+          language,
+          open.length > 0
+            ? `Catatan kasbon aktif: ${open.map((c) => `${c.customerName} (${c.amountPi.toFixed(2)} Pi)`).join(', ')}. Total: ${total.toFixed(2)} Pi.`
+            : 'Tidak ada kasbon aktif saat ini. Semua catatan lunas!',
+          open.length > 0
+            ? `Active credit tabs: ${open.map((c) => `${c.customerName} (${c.amountPi.toFixed(2)} Pi)`).join(', ')}. Total: ${total.toFixed(2)} Pi.`
+            : 'No active credit tabs right now. Everything is settled!'
+        ),
+      };
     }
 
-    setMessages((prev) => [
-      ...prev,
-      { id: `a-${Date.now()}`, sender: 'agent', text, time: now, offerPi },
-    ]);
+    if (q.includes('nego') || q.includes('tawar') || q.includes('offer') || q.includes('discount') || q.includes('kurang')) {
+      const candidate = offeredVal && offeredVal > 0 && offeredVal < rice.pricePi ? offeredVal : rice.minPricePi;
+      if (candidate < rice.minPricePi) {
+        return {
+          id: `a-${Date.now()}`,
+          sender: 'agent',
+          time: now,
+          text: tr(
+            language,
+            `Maaf, penawaran ${candidate.toFixed(2)} Pi di bawah batas modal Warung Berkah (${rice.minPricePi.toFixed(2)} Pi). Harga terbaik saya untuk pembayaran Pi langsung adalah ${rice.minPricePi.toFixed(2)} Pi (hemat ${(rice.pricePi - rice.minPricePi).toFixed(2)} Pi). Mau langsung bayar?`,
+            `Sorry, ${candidate.toFixed(2)} Pi is below our cost floor (${rice.minPricePi.toFixed(2)} Pi). My best direct-Pi counter-offer is ${rice.minPricePi.toFixed(2)} Pi (save ${(rice.pricePi - rice.minPricePi).toFixed(2)} Pi). Ready to pay?`
+          ),
+          action: {
+            productId: rice.id,
+            qty: 1,
+            pricePi: rice.minPricePi,
+            label: tr(language, `Bayar ${rice.minPricePi.toFixed(2)} Pi via Dompet`, `Pay ${rice.minPricePi.toFixed(2)} Pi via Wallet`),
+          },
+        };
+      }
+      return {
+        id: `a-${Date.now()}`,
+        sender: 'agent',
+        time: now,
+        text: tr(
+          language,
+          `Setuju! Untuk Beras Pandan Wangi 5kg (stok ${rice.stock} ${rice.unit}), kita sepakat di ${candidate.toFixed(2)} Pi. ${meshOnline ? 'Akan langsung selesai.' : 'Mode offline aktif — akan masuk antrian mesh.'}`,
+          `Deal! For Pandan Wangi Rice 5kg (${rice.stock} ${rice.unit} left), we agree on ${candidate.toFixed(2)} Pi. ${meshOnline ? 'Settling immediately.' : 'Offline mode active — will queue on mesh.'}`
+        ),
+        action: {
+          productId: rice.id,
+          qty: 1,
+          pricePi: candidate,
+          label: tr(language, `Bayar ${candidate.toFixed(2)} Pi via Dompet`, `Pay ${candidate.toFixed(2)} Pi via Wallet`),
+        },
+      };
+    }
+
+    if (q.includes('bayar') || q.includes('pay') || q.includes('beli') || q.includes('buy')) {
+      const target = q.includes('minyak') || q.includes('oil') ? oil : rice;
+      return {
+        id: `a-${Date.now()}`,
+        sender: 'agent',
+        time: now,
+        text: tr(
+          language,
+          `Siap! Saldo dompet Anda saat ini ${walletBalance.toFixed(2)} Pi. Klik tombol di bawah untuk membayar 1x ${target.nameId} (${target.pricePi.toFixed(2)} Pi).`,
+          `Ready! Your wallet balance is ${walletBalance.toFixed(2)} Pi. Tap below to pay for 1x ${target.name} (${target.pricePi.toFixed(2)} Pi).`
+        ),
+        action: {
+          productId: target.id,
+          qty: 1,
+          pricePi: target.pricePi,
+          label: tr(language, `Konfirmasi Bayar ${target.pricePi.toFixed(2)} Pi`, `Confirm Pay ${target.pricePi.toFixed(2)} Pi`),
+        },
+      };
+    }
+
+    if (q.includes('stok') || q.includes('stock') || q.includes('beras') || q.includes('rice')) {
+      const low = shopProducts.filter((p) => p.stock <= p.reorderLevel);
+      return {
+        id: `a-${Date.now()}`,
+        sender: 'agent',
+        time: now,
+        text: tr(
+          language,
+          `Stok Beras Pandan Wangi 5kg: ${rice.stock} ${rice.unit} (harga ${rice.pricePi.toFixed(2)} Pi, lantai nego ${rice.minPricePi.toFixed(2)} Pi). Barang menipis: ${low.map((i) => `${i.nameId} (${i.stock})`).join(', ') || 'tidak ada'}.`,
+          `Pandan Wangi Rice 5kg stock: ${rice.stock} ${rice.unit} (${rice.pricePi.toFixed(2)} Pi, floor ${rice.minPricePi.toFixed(2)} Pi). Low items: ${low.map((i) => `${i.name} (${i.stock})`).join(', ') || 'none'}.`
+        ),
+        action: {
+          productId: rice.id,
+          qty: 1,
+          pricePi: rice.pricePi,
+          label: tr(language, `Beli 1x Beras (${rice.pricePi.toFixed(2)} Pi)`, `Buy 1x Rice (${rice.pricePi.toFixed(2)} Pi)`),
+        },
+      };
+    }
+
+    return {
+      id: `a-${Date.now()}`,
+      sender: 'agent',
+      time: now,
+      text: tr(
+        language,
+        'Saya bisa cek stok asli, negosiasi harga dengan batas modal, cek utang/kasbon, dan memproses pembayaran Pi langsung dari dompet Anda.',
+        'I check real inventory, counter-offer above our cost floor, track credit tabs, and settle Pi payments directly from your wallet.'
+      ),
+    };
   };
 
   const sendPrompt = (text: string) => {
-    if (!text.trim()) return;
+    if (!text.trim() || typing) return;
     const now = new Date().toTimeString().slice(0, 5);
-    setMessages((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, sender: 'customer', text: text.trim(), time: now },
-    ]);
+    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, sender: 'customer', text: text.trim(), time: now }]);
     setInput('');
-    window.setTimeout(() => replyAsAgent(text), 420);
+    setTyping(true);
+    window.setTimeout(() => {
+      const reply = generateReply(text);
+      setMessages((prev) => [...prev, reply]);
+      setTyping(false);
+    }, 520);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    sendPrompt(input);
-  };
-
-  const quickPrompts =
-    chatLang === 'id'
-      ? ['Bisa tawar harga beras 5kg?', 'Cek stok menipis', 'Ringkasan kasbon aktif']
-      : ['Can you discount 5kg rice?', 'Check low stock', 'Show active credit tabs'];
+  const quickChips =
+    language === 'id'
+      ? ['Cek stok beras', 'Nego harga 1.9 Pi', 'Bayar pakai Pi', 'Lihat utang saya']
+      : ['Check rice stock', 'Offer 1.9 Pi', 'Pay with Pi', 'Show my credit tabs'];
 
   return (
     <div className="space-y-8">
@@ -152,107 +204,96 @@ export function ShopAIAgent() {
             WARUNG BERKAH · LURAGUNG
           </p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-wide text-slate-50">
-            {language === 'en' ? 'AI Agent for Every Shop' : 'Agen AI untuk Setiap Warung'}
+            {tr(language, 'Agen AI untuk Setiap Warung', 'AI Agent for Every Shop')}
           </h1>
         </div>
         <div className="text-xs font-mono-tabular text-slate-400">
           Pi Share:{' '}
           <span className="text-violet-300">
-            {Math.round((totalPiSales / (totalPiSales + totalCashSales)) * 100)}%
+            {Math.round((totalPiSales / Math.max(1, totalPiSales + totalCashSales)) * 100)}%
           </span>{' '}
-          · Trust Score <span className="text-cyan-300">934/1000</span>
+          · {tr(language, 'Saldo Anda', 'Your Balance')}:{' '}
+          <span className="text-amber-300">{walletBalance.toFixed(2)} Pi</span>
         </div>
       </div>
 
-      {/* Chat Panel + Sales Charts */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* AI Negotiation Chat */}
+        {/* AI Chat */}
         <div className="psl-panel-violet flex flex-col rounded-2xl p-6 lg:col-span-6">
           <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
             <div className="flex items-center gap-2.5">
               <Bot className="h-4 w-4 text-violet-300" />
               <h2 className="font-display text-lg font-medium text-slate-100">
-                Shopkeeper AI Negotiation
+                {tr(language, 'Negosiasi AI Warung Berkah', 'Shopkeeper AI Negotiation')}
               </h2>
             </div>
-            <div className="flex rounded-lg bg-slate-900/90 p-0.5">
-              <button
-                onClick={() => handleToggleChatLang('id')}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-mono-tabular ${
-                  chatLang === 'id' ? 'bg-violet-500/30 text-white' : 'text-slate-400'
-                }`}
-              >
-                ID
-              </button>
-              <button
-                onClick={() => handleToggleChatLang('en')}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-mono-tabular ${
-                  chatLang === 'en' ? 'bg-violet-500/30 text-white' : 'text-slate-400'
-                }`}
-              >
-                EN
-              </button>
-            </div>
+            <span className="font-mono-tabular text-[11px] text-cyan-300">
+              {language.toUpperCase()}
+            </span>
           </div>
 
           <div className="my-4 h-72 space-y-3 overflow-y-auto pr-1">
             {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`flex ${m.sender === 'customer' ? 'justify-end' : 'justify-start'}`}
-              >
+              <div key={m.id} className={`flex ${m.sender === 'customer' ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`max-w-[85%] rounded-xl px-4 py-2.5 text-sm ${
+                  className={`max-w-[88%] rounded-xl px-4 py-2.5 text-sm ${
                     m.sender === 'customer'
-                      ? 'bg-violet-600/35 text-slate-100 border border-violet-500/30'
-                      : 'bg-slate-900/85 text-slate-200 border border-slate-800'
+                      ? 'border border-violet-500/35 bg-violet-600/30 text-slate-100'
+                      : 'border border-slate-800 bg-slate-900/90 text-slate-200'
                   }`}
                 >
                   <p className="leading-relaxed">{m.text}</p>
-                  <div className="mt-2 flex items-center justify-between gap-3">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono-tabular text-[10px] text-slate-500">{m.time}</span>
-                    {m.offerPi !== undefined && (
+                    {m.action && (
                       <button
-                        onClick={() =>
-                          recordShopSale(shopProducts[0].id, 1, true, m.offerPi)
-                        }
-                        className="rounded-md bg-emerald-600/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+                        onClick={() => payShopPurchase(m.action!.productId, m.action!.qty, m.action!.pricePi, true)}
+                        className="rounded-md bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-500"
                       >
-                        Accept {m.offerPi.toFixed(2)} Pi Sale
+                        {m.action.label}
                       </button>
                     )}
                   </div>
                 </div>
               </div>
             ))}
+            {typing && (
+              <div className="flex justify-start">
+                <div className="rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-2.5 text-xs font-mono-tabular text-cyan-300">
+                  {tr(language, 'Agen sedang mengecek stok & harga...', 'Agent checking inventory & floor price...')}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="mb-3 flex flex-wrap gap-1.5">
-            {quickPrompts.map((p) => (
+            {quickChips.map((chip) => (
               <button
-                key={p}
-                onClick={() => sendPrompt(p)}
-                className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-[11px] text-slate-300 transition-colors hover:border-violet-400/40 hover:text-white"
+                key={chip}
+                onClick={() => sendPrompt(chip)}
+                className="min-h-[32px] rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-[11px] text-slate-300 transition-colors hover:border-violet-400/40 hover:text-white"
               >
-                {p}
+                {chip}
               </button>
             ))}
           </div>
 
-          <form onSubmit={handleSubmit} className="flex gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendPrompt(input);
+            }}
+            className="flex gap-2"
+          >
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                chatLang === 'id'
-                  ? 'Ketik penawaran pelanggan...'
-                  : 'Type customer negotiation message...'
-              }
+              placeholder={tr(language, 'Tanya stok atau ajukan tawaran Pi...', 'Ask stock or offer a Pi price...')}
               className="flex-1 rounded-lg border border-slate-800 bg-[#050812] px-3 py-2 text-sm text-slate-100 outline-none focus:border-violet-500/60"
             />
             <button
               type="submit"
-              className="inline-flex items-center justify-center rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500"
+              className="inline-flex min-h-[42px] items-center justify-center rounded-lg bg-violet-600 px-4 text-sm font-medium text-white hover:bg-violet-500"
               aria-label="Send message"
             >
               <Send className="h-4 w-4" />
@@ -260,18 +301,18 @@ export function ShopAIAgent() {
           </form>
         </div>
 
-        {/* Daily Sales Chart & Pi vs Cash Ratio */}
+        {/* Charts */}
         <div className="flex flex-col gap-6 lg:col-span-6">
           <div className="psl-panel rounded-2xl p-6">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-lg font-medium text-slate-100">
-                Daily Sales (Pi vs Cash)
+                {tr(language, 'Penjualan Harian (Pi vs Tunai)', 'Daily Sales (Pi vs Cash)')}
               </h2>
-              <span className="font-mono-tabular text-xs text-slate-400">7-day volume</span>
+              <span className="font-mono-tabular text-xs text-emerald-400">Live</span>
             </div>
             <div className="h-52 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={SHOP_SALES_CHART}>
+                <BarChart data={shopSalesChart}>
                   <CartesianGrid stroke="rgba(148,163,184,0.08)" strokeDasharray="3 3" />
                   <XAxis dataKey="day" stroke="#64748B" fontSize={12} />
                   <YAxis stroke="#64748B" fontSize={12} />
@@ -283,13 +324,8 @@ export function ShopAIAgent() {
                       fontSize: '12px',
                     }}
                   />
-                  <Bar dataKey="piSales" name="Pi Sales" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
-                  <Bar
-                    dataKey="cashEquivalentPi"
-                    name="Cash (Pi eq.)"
-                    fill="#F59E0B"
-                    radius={[4, 4, 0, 0]}
-                  />
+                  <Bar dataKey="piSales" name="Pi" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="cashEquivalentPi" name="Cash eq." fill="#F59E0B" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -300,13 +336,7 @@ export function ShopAIAgent() {
               <div className="h-36 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie
-                      data={ratioData}
-                      dataKey="value"
-                      innerRadius={38}
-                      outerRadius={58}
-                      paddingAngle={4}
-                    >
+                    <Pie data={ratioData} dataKey="value" innerRadius={38} outerRadius={58} paddingAngle={4}>
                       {ratioData.map((entry) => (
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
@@ -324,15 +354,15 @@ export function ShopAIAgent() {
               </div>
               <div className="space-y-3">
                 <p className="font-display text-base font-medium text-slate-100">
-                  Payment Ratio
+                  {tr(language, 'Rasio Pembayaran', 'Payment Ratio')}
                 </p>
                 <div className="space-y-1.5 text-xs font-mono-tabular">
                   <div className="flex justify-between">
-                    <span className="text-violet-300">Pi Settlements</span>
+                    <span className="text-violet-300">Pi</span>
                     <span className="text-slate-100">{totalPiSales.toFixed(1)} Pi</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-amber-300">Cash (Pi eq.)</span>
+                    <span className="text-amber-300">{tr(language, 'Tunai (setara Pi)', 'Cash (Pi eq.)')}</span>
                     <span className="text-slate-100">{totalCashSales.toFixed(1)} Pi</span>
                   </div>
                 </div>
@@ -342,45 +372,42 @@ export function ShopAIAgent() {
         </div>
       </div>
 
-      {/* Inventory + Credit/Debt Ledger */}
+      {/* Inventory + Credit */}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="psl-panel rounded-2xl p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3">
             <h3 className="font-display text-lg font-medium text-slate-100">
-              Live Inventory Ledger
+              {tr(language, 'Inventaris Langsung', 'Live Inventory Ledger')}
             </h3>
             <span className="font-mono-tabular text-xs text-slate-400">
-              {shopProducts.length} SKUs
+              {shopProducts.length} SKU
             </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-800 text-xs text-slate-400">
                 <tr>
-                  <th className="pb-2.5 font-medium">Item</th>
-                  <th className="pb-2.5 text-right font-medium">Stock</th>
-                  <th className="pb-2.5 text-right font-medium">Price</th>
-                  <th className="pb-2.5 text-right font-medium">Actions</th>
+                  <th className="pb-2.5 font-medium">{tr(language, 'Barang', 'Item')}</th>
+                  <th className="pb-2.5 text-right font-medium">{tr(language, 'Stok', 'Stock')}</th>
+                  <th className="pb-2.5 text-right font-medium">{tr(language, 'Harga', 'Price')}</th>
+                  <th className="pb-2.5 text-right font-medium">{tr(language, 'Aksi', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {shopProducts.map((p) => {
                   const low = p.stock <= p.reorderLevel;
+                  const highlighted = highlightTarget?.module === 'shop-ai' && highlightTarget.id === p.id;
                   return (
-                    <tr key={p.id} className="hover:bg-slate-900/40">
+                    <tr key={p.id} className={highlighted ? 'bg-amber-500/15' : 'hover:bg-slate-900/40'}>
                       <td className="py-3 pr-3">
                         <p className="font-medium text-slate-100">
-                          {language === 'en' ? p.name : p.nameId}
+                          {language === 'id' ? p.nameId : p.name}
                         </p>
                         <p className="text-xs text-slate-500">
-                          Sold today: {p.soldToday} {p.unit}
+                          {tr(language, 'Terjual hari ini', 'Sold today')}: {p.soldToday} · Floor {p.minPricePi} Pi
                         </p>
                       </td>
-                      <td
-                        className={`py-3 text-right font-mono-tabular ${
-                          low ? 'text-amber-300' : 'text-slate-200'
-                        }`}
-                      >
+                      <td className={`py-3 text-right font-mono-tabular ${low ? 'text-amber-300' : 'text-slate-200'}`}>
                         {p.stock} {p.unit}
                       </td>
                       <td className="py-3 text-right font-mono-tabular text-violet-300">
@@ -389,15 +416,15 @@ export function ShopAIAgent() {
                       <td className="py-3 text-right">
                         <div className="inline-flex gap-1.5">
                           <button
-                            onClick={() => recordShopSale(p.id, 1, true)}
-                            className="inline-flex items-center gap-1 rounded-md bg-violet-600/80 px-2.5 py-1 text-xs text-white hover:bg-violet-500"
+                            onClick={() => payShopPurchase(p.id, 1, p.pricePi, true)}
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-violet-600/85 px-2.5 text-xs text-white hover:bg-violet-500"
                           >
                             <ShoppingBag className="h-3 w-3" />
-                            Sell
+                            {tr(language, 'Bayar', 'Buy')}
                           </button>
                           <button
                             onClick={() => restockProduct(p.id, 10)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-cyan-400/50"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-slate-700 px-2 text-xs text-slate-300 hover:border-cyan-400/50"
                           >
                             <Plus className="h-3 w-3" />
                             10
@@ -413,20 +440,18 @@ export function ShopAIAgent() {
         </div>
 
         <div className="psl-panel rounded-2xl p-6 lg:col-span-5">
-          <div className="mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3">
+          <div className="mb-4 border-b border-slate-800/80 pb-3">
             <h3 className="font-display text-lg font-medium text-slate-100">
-              Trust Credit / Kasbon Book
+              {tr(language, 'Buku Kasbon / Utang', 'Trust Credit / Kasbon Book')}
             </h3>
           </div>
           <div className="divide-y divide-slate-800/60">
             {shopCredits.map((c) => (
               <div key={c.id} className="flex items-center justify-between gap-3 py-3.5">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-100">
-                    {c.customerName}
-                  </p>
+                  <p className="truncate text-sm font-medium text-slate-100">{c.customerName}</p>
                   <p className="truncate text-xs text-slate-400">
-                    {c.note} · Due {c.dueDate}
+                    {c.note} · {tr(language, 'Jatuh tempo', 'Due')} {c.dueDate}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
@@ -438,12 +463,12 @@ export function ShopAIAgent() {
                       onClick={() => settleShopCredit(c.id)}
                       className="mt-1 text-xs text-cyan-300 hover:text-cyan-200"
                     >
-                      Mark Settled
+                      {tr(language, 'Lunasi', 'Settle')}
                     </button>
                   ) : (
                     <span className="mt-1 inline-flex items-center gap-1 text-xs text-emerald-400">
                       <CheckCircle2 className="h-3 w-3" />
-                      Settled
+                      {tr(language, 'Lunas', 'Settled')}
                     </span>
                   )}
                 </div>
