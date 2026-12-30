@@ -82,6 +82,10 @@ export function ShopAIAgent() {
     userRole,
     inFlightPayment,
     openScamReportFor,
+    oracleItems,
+    stockPlan,
+    toggleStockPlanStatus,
+    removeStockPlanItem,
     pushToast,
   } = usePSL();
 
@@ -170,6 +174,14 @@ export function ShopAIAgent() {
     }
 
     if (q.includes('nego') || q.includes('tawar') || q.includes('offer') || q.includes('discount') || q.includes('kurang')) {
+      const riceOracle = oracleItems.find((o) => o.id === 'beras');
+      const luragungHub = riceOracle?.hubPrices.find((h) => h.hub === 'Luragung') ?? riceOracle?.hubPrices[0];
+      const oracleHintId = luragungHub
+        ? ` Menurut Oracle Harga Wajar: harga wajar beras di ${luragungHub.hub} hari ini ${luragungHub.minPi.toFixed(2)}–${luragungHub.maxPi.toFixed(2)} Pi/kg berdasarkan ${luragungHub.sourceCount} warung.`
+        : '';
+      const oracleHintEn = luragungHub
+        ? ` Per Fair Price Oracle: fair rice range in ${luragungHub.hub} today is ${luragungHub.minPi.toFixed(2)}–${luragungHub.maxPi.toFixed(2)} Pi/kg from ${luragungHub.sourceCount} shops.`
+        : '';
       const candidate = offeredVal && offeredVal > 0 && offeredVal < rice.pricePi ? offeredVal : rice.minPricePi;
       if (candidate < rice.minPricePi) {
         return {
@@ -178,8 +190,8 @@ export function ShopAIAgent() {
           time: now,
           text: tr(
             language,
-            `Maaf, penawaran ${candidate.toFixed(2)} Pi di bawah batas modal Warung Berkah (${rice.minPricePi.toFixed(2)} Pi). Harga terbaik saya untuk pembayaran Pi langsung adalah ${rice.minPricePi.toFixed(2)} Pi (hemat ${(rice.pricePi - rice.minPricePi).toFixed(2)} Pi). Mau langsung bayar?`,
-            `Sorry, ${candidate.toFixed(2)} Pi is below our cost floor (${rice.minPricePi.toFixed(2)} Pi). My best direct-Pi counter-offer is ${rice.minPricePi.toFixed(2)} Pi (save ${(rice.pricePi - rice.minPricePi).toFixed(2)} Pi). Ready to pay?`
+            `Maaf, penawaran ${candidate.toFixed(2)} Pi di bawah batas modal Warung Berkah (${rice.minPricePi.toFixed(2)} Pi).${oracleHintId} Harga terbaik saya untuk pembayaran Pi langsung adalah ${rice.minPricePi.toFixed(2)} Pi. Anda tetap bebas memutuskan.`,
+            `Sorry, ${candidate.toFixed(2)} Pi is below our cost floor (${rice.minPricePi.toFixed(2)} Pi).${oracleHintEn} My best direct-Pi counter-offer is ${rice.minPricePi.toFixed(2)} Pi. Humans always decide.`
           ),
           action: {
             productId: rice.id,
@@ -646,6 +658,55 @@ export function ShopAIAgent() {
           </div>
         </div>
       </div>
+
+      {/* V5 Synced Stock Plan from Predictive Needs Engine */}
+      {stockPlan.length > 0 && (
+        <div className="psl-panel-cyan rounded-2xl p-6">
+          <div className="mb-4 flex items-center justify-between border-b border-slate-800/80 pb-3">
+            <h3 className="font-display text-lg font-medium text-slate-100">
+              {tr(language, 'Rencana Stok dari Prediksi Kebutuhan', 'Stock Plan from Predictive Needs')}
+            </h3>
+            <span className="font-mono-tabular text-xs text-cyan-300">
+              {stockPlan.length} {tr(language, 'item', 'items')}
+            </span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {stockPlan.map((sp) => (
+              <div
+                key={sp.id}
+                className="flex items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-xs"
+              >
+                <div className="space-y-1">
+                  <p className="font-semibold text-white">
+                    {sp.itemName} <span className="font-mono-tabular text-amber-300">({sp.qtyNote})</span>
+                  </p>
+                  <p className="text-slate-400">{sp.hub} · {sp.reason}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleStockPlanStatus(sp.id)}
+                    className={`rounded-md px-2 py-1 text-[10px] font-semibold ${
+                      sp.status === 'ready'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : 'bg-violet-500/20 text-violet-200 border border-violet-500/40'
+                    }`}
+                  >
+                    {sp.status === 'ready' ? tr(language, 'Siap', 'Ready') : tr(language, 'Rencana', 'Planned')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeStockPlanItem(sp.id)}
+                    className="rounded-md border border-slate-700 px-2 py-1 text-[10px] text-slate-400 hover:text-rose-300"
+                  >
+                    {tr(language, 'Hapus', 'Remove')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

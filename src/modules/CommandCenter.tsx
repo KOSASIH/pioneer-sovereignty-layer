@@ -7,6 +7,7 @@ import {
   Share2,
   ShieldCheck,
   Store,
+  TrendingUp,
   Users,
   Wifi,
 } from 'lucide-react';
@@ -14,6 +15,8 @@ import { useState } from 'react';
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
@@ -24,6 +27,7 @@ import { AnimatedCounter } from '../components/AnimatedCounter';
 import { SovereignGlobe } from '../components/SovereignGlobe';
 import { usePSL } from '../context/PSLContext';
 import { GLOBE_CITIES } from '../data/seedData';
+import { FORECAST_ACCURACY_HISTORY } from '../data/v5SeedData';
 import { pickCopy, tr } from '../i18n/translations';
 import { GlobeCity, ModuleId } from '../types';
 
@@ -42,6 +46,9 @@ export function CommandCenter() {
     openShareModal,
     accessibility,
     federationHubs,
+    forecasts,
+    stockPlan,
+    addForecastToStockPlan,
   } = usePSL();
   const [selectedCity, setSelectedCity] = useState<GlobeCity>(GLOBE_CITIES[0]);
 
@@ -320,6 +327,102 @@ export function CommandCenter() {
             </ResponsiveContainer>
           </div>
         </div>
+      </section>
+
+      {/* V5 Predictive Needs Engine */}
+      <section className="psl-panel-cyan rounded-2xl p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-mono-tabular text-[11px] tracking-[0.18em] text-cyan-300">
+              {tr(language, 'MESIN PREDIKSI KEBUTUHAN · 7 HARI KE DEPAN', 'PREDICTIVE NEEDS ENGINE · NEXT 7 DAYS')}
+            </p>
+            <h2 className="mt-1 font-display flex items-center gap-2 text-xl font-semibold text-white">
+              <TrendingUp className="h-5 w-5 text-cyan-400" />
+              {tr(language, 'Prediksi Kebutuhan & Rekomendasi Stok', 'Prediksi Kebutuhan & Stock Guidance')}
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              {tr(
+                language,
+                'Berdasarkan pola hari pasaran, musim panen, cuaca, siklus gajian, dan kalender keagamaan. AI hanya memberi saran — keputusan stok tetap di tangan manusia.',
+                'Based on market days, harvest cycles, weather shifts, payday patterns, and religious calendar. Advisory only — humans decide.'
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveModule('shop-ai')}
+            className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20"
+          >
+            {tr(language, `Rencana Stok Warung (${stockPlan.length})`, `Shop Stock Plan (${stockPlan.length})`)}
+          </button>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {forecasts.map((fc) => {
+            const added = stockPlan.some((s) => s.forecastId === fc.id);
+            return (
+              <div key={fc.id} className="flex flex-col justify-between gap-3 rounded-xl border border-slate-800/90 bg-slate-950/65 p-4 text-xs">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tabular text-[11px] text-cyan-300">
+                      {fc.hub} · +{fc.changePct}% · {fc.confidence}
+                    </span>
+                    <span className="font-mono-tabular text-[11px] text-amber-300">{fc.recommendedQty}</span>
+                  </div>
+                  <p className="font-display text-sm font-semibold text-white">
+                    {language === 'id' ? fc.headlineId : fc.headlineEn}
+                  </p>
+                  <p className="text-slate-400">
+                    {tr(language, 'Alasan:', 'Reasoning:')} {language === 'id' ? fc.reasoningId : fc.reasoningEn}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap gap-1.5">
+                    {fc.signals.map((sig) => (
+                      <span key={sig} className="rounded bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300">
+                        {sig}
+                      </span>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={added}
+                    onClick={() => addForecastToStockPlan(fc.id)}
+                    className="shrink-0 rounded-lg bg-violet-500 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-violet-400 disabled:bg-emerald-600/40 disabled:text-emerald-200"
+                  >
+                    {added ? tr(language, 'Di Rencana Stok', 'In Stock Plan') : tr(language, 'Siapkan Stok', 'Plan Stock')}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Forecast Accuracy Tracker */}
+        {!accessibility.dataSaver && (
+          <div className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-4">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-200">
+                {tr(language, 'Pelacak Akurasi Prediksi (Jujur: Prediksi vs Realita %)', 'Forecast Accuracy Tracker (Predicted vs Actual %)')}
+              </span>
+              <span className="font-mono-tabular text-[11px] text-emerald-300">
+                {tr(language, 'Rata-rata selisih ~2%', 'Avg error ~2 pts')}
+              </span>
+            </div>
+            <div className="h-36 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={FORECAST_ACCURACY_HISTORY}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
+                  <XAxis dataKey="week" stroke="#64748B" fontSize={11} />
+                  <YAxis stroke="#64748B" fontSize={11} />
+                  <Tooltip contentStyle={{ backgroundColor: '#070B16', border: '1px solid #334155', fontSize: '12px' }} />
+                  <Bar dataKey="predictedPct" fill="#8B5CF6" name={tr(language, 'Prediksi %', 'Predicted %')} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="actualPct" fill="#10B981" name={tr(language, 'Realita %', 'Actual %')} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Live Pulse Feed + Manifesto & Quick Modules */}

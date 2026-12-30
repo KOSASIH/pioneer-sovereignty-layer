@@ -25,6 +25,18 @@ import {
   INITIAL_GUARDIANS,
   INITIAL_ONBOARDED_SHOPS,
 } from '../data/v4SeedData';
+import {
+  INITIAL_CREDIT_LOANS,
+  INITIAL_HEALTH_DISBURSEMENTS,
+  INITIAL_HEALTH_VOLUNTEERS,
+  INITIAL_LAND_RECORDS,
+  INITIAL_LOGISTICS_DELIVERIES,
+  INITIAL_LOGISTICS_ROUTES,
+  INITIAL_NEED_FORECASTS,
+  INITIAL_ORACLE_ITEMS,
+  INITIAL_ORACLE_REPORTS,
+} from '../data/v5SeedData';
+import { computeCreditLimit, evaluateOraclePrice } from '../services/intelligenceService';
 import { syncScamReportToMizan, verifyPioneerWithMizan } from '../services/mizanService';
 import {
   authenticateWithPi,
@@ -82,6 +94,17 @@ import {
   TxStatus,
   UserRole,
   WalletTransaction,
+  CreditLoan,
+  DeliveryStage,
+  HealthDisbursement,
+  HealthVolunteer,
+  LandCarbonRecord,
+  LogisticsDelivery,
+  LogisticsRoute,
+  NeedForecast,
+  OracleItem,
+  OracleReport,
+  StockPlanItem,
 } from '../types';
 
 const STORAGE_KEY = 'psl_mizan_v2_state';
@@ -193,6 +216,21 @@ interface PersistedState {
   emergencyMode: boolean;
   emergencyHubName: string;
   accessibility: AccessibilitySettings;
+  // V5 Sovereign Intelligence state
+  oracleItems: OracleItem[];
+  oracleReports: OracleReport[];
+  forecasts: NeedForecast[];
+  stockPlan: StockPlanItem[];
+  creditLoans: CreditLoan[];
+  creditPoolPi: number;
+  logisticsRoutes: LogisticsRoute[];
+  deliveries: LogisticsDelivery[];
+  completedLessonIds: string[];
+  academyBadges: string[];
+  healthVolunteers: HealthVolunteer[];
+  healthFundPi: number;
+  healthDisbursements: HealthDisbursement[];
+  landRecords: LandCarbonRecord[];
 }
 
 const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
@@ -208,7 +246,7 @@ const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
     timestamp: '2026-12-29 08:15',
     actor: '@deden.luragung',
     actionType: 'auth',
-    action: 'Initialized PSL V4 session in Demo Mode',
+    action: 'Initialized PSL V5 session in Demo Mode',
     mode: 'demo',
     syncStatus: 'synced',
   },
@@ -268,6 +306,21 @@ function createInitialState(): PersistedState {
     emergencyMode: false,
     emergencyHubName: 'Luragung',
     accessibility: DEFAULT_ACCESSIBILITY,
+    // V5 defaults
+    oracleItems: INITIAL_ORACLE_ITEMS,
+    oracleReports: INITIAL_ORACLE_REPORTS,
+    forecasts: INITIAL_NEED_FORECASTS,
+    stockPlan: [],
+    creditLoans: INITIAL_CREDIT_LOANS,
+    creditPoolPi: 1240,
+    logisticsRoutes: INITIAL_LOGISTICS_ROUTES,
+    deliveries: INITIAL_LOGISTICS_DELIVERIES,
+    completedLessonIds: [],
+    academyBadges: [],
+    healthVolunteers: INITIAL_HEALTH_VOLUNTEERS,
+    healthFundPi: 385.5,
+    healthDisbursements: INITIAL_HEALTH_DISBURSEMENTS,
+    landRecords: INITIAL_LAND_RECORDS,
   };
 }
 
@@ -309,6 +362,50 @@ function loadInitialState(): PersistedState {
       emergencyMode: Boolean(parsed.emergencyMode),
       emergencyHubName: parsed.emergencyHubName ?? 'Luragung',
       accessibility: { ...DEFAULT_ACCESSIBILITY, ...(parsed.accessibility ?? {}) },
+      // V4 -> V5 safe migration guards (preserves existing V1-V4 progress)
+      oracleItems:
+        Array.isArray(parsed.oracleItems) && parsed.oracleItems.length > 0
+          ? parsed.oracleItems
+          : defaults.oracleItems,
+      oracleReports: Array.isArray(parsed.oracleReports)
+        ? parsed.oracleReports
+        : defaults.oracleReports,
+      forecasts:
+        Array.isArray(parsed.forecasts) && parsed.forecasts.length > 0
+          ? parsed.forecasts
+          : defaults.forecasts,
+      stockPlan: Array.isArray(parsed.stockPlan) ? parsed.stockPlan : defaults.stockPlan,
+      creditLoans: Array.isArray(parsed.creditLoans) ? parsed.creditLoans : defaults.creditLoans,
+      creditPoolPi:
+        typeof parsed.creditPoolPi === 'number' && Number.isFinite(parsed.creditPoolPi)
+          ? parsed.creditPoolPi
+          : defaults.creditPoolPi,
+      logisticsRoutes:
+        Array.isArray(parsed.logisticsRoutes) && parsed.logisticsRoutes.length > 0
+          ? parsed.logisticsRoutes
+          : defaults.logisticsRoutes,
+      deliveries: Array.isArray(parsed.deliveries) ? parsed.deliveries : defaults.deliveries,
+      completedLessonIds: Array.isArray(parsed.completedLessonIds)
+        ? parsed.completedLessonIds
+        : defaults.completedLessonIds,
+      academyBadges: Array.isArray(parsed.academyBadges)
+        ? parsed.academyBadges
+        : defaults.academyBadges,
+      healthVolunteers:
+        Array.isArray(parsed.healthVolunteers) && parsed.healthVolunteers.length > 0
+          ? parsed.healthVolunteers
+          : defaults.healthVolunteers,
+      healthFundPi:
+        typeof parsed.healthFundPi === 'number' && Number.isFinite(parsed.healthFundPi)
+          ? parsed.healthFundPi
+          : defaults.healthFundPi,
+      healthDisbursements: Array.isArray(parsed.healthDisbursements)
+        ? parsed.healthDisbursements
+        : defaults.healthDisbursements,
+      landRecords:
+        Array.isArray(parsed.landRecords) && parsed.landRecords.length > 0
+          ? parsed.landRecords
+          : defaults.landRecords,
       scamReports: (parsed.scamReports ?? defaults.scamReports).map((r) => ({
         ...r,
         vaultSyncStatus: r.vaultSyncStatus ?? 'synced',
@@ -437,13 +534,49 @@ interface PSLContextValue extends PersistedState {
     assignedGuardianId?: string;
   }) => GuardianCase;
   updateGuardianCaseStatus: (caseId: string, status: GuardianCaseStatus, note?: string) => void;
+  // V5 Sovereign Intelligence actions
+  reportOraclePrice: (itemId: string, hub: string, pricePi: number, shopName: string) => OracleReport | null;
+  addForecastToStockPlan: (forecastId: string) => void;
+  toggleStockPlanStatus: (id: string) => void;
+  removeStockPlanItem: (id: string) => void;
+  requestCreditLoan: (amountPi: number, purpose: string, months: number) => boolean;
+  approveCreditLoan: (loanId: string) => void;
+  repayCreditInstallment: (loanId: string, markMediation?: boolean) => boolean;
+  addLogisticsRoute: (input: {
+    origin: string;
+    destination: string;
+    departureTime: string;
+    capacityKg: number;
+    rewardPiPerKg: number;
+    vehicle: string;
+  }) => LogisticsRoute;
+  requestDelivery: (routeId: string, itemDesc: string, weightKg: number) => boolean;
+  advanceDeliveryStage: (deliveryId: string) => void;
+  completeAcademyLesson: (lessonId: string, badgeLabel: string, trustBonus: number) => void;
+  postHealthNeed: (input: {
+    title: string;
+    hub: string;
+    healthType: 'Transport' | 'Medicine' | 'Blood Donor' | 'Cadre';
+    bloodType?: string;
+    rewardPi: number;
+    details: string;
+  }) => void;
+  addHealthDisbursement: (title: string, hub: string, amountPi: number, category: HealthDisbursement['category']) => boolean;
+  addLandRecord: (input: {
+    projectName: string;
+    hub: string;
+    type: LandCarbonRecord['type'];
+    landAreaHa: number;
+    treesPlanted: number;
+    harvestYieldLabel: string;
+  }) => void;
 }
 
 const PSLContext = createContext<PSLContextValue | null>(null);
 
 const DEFAULT_HEALTH: BackendHealth = {
   ok: true,
-  version: 'PSL V3',
+  version: 'PSL V5',
   mode: 'demo',
   env: {
     PI_API_KEY: false,
@@ -2497,6 +2630,774 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
     [appendAuditLog, currentPioneer.handle, pushToast]
   );
 
+  // ---------- V5 SOVEREIGN INTELLIGENCE ACTIONS ----------
+
+  const reportOraclePrice = useCallback(
+    (itemId: string, hub: string, pricePi: number, shopName: string): OracleReport | null => {
+      const cleanPrice = Math.min(100, sanitizeAmount(pricePi));
+      if (cleanPrice <= 0) {
+        pushToast(
+          tr(langRef.current, 'Harga tidak valid', 'Invalid price'),
+          tr(langRef.current, 'Masukkan angka Pi lebih dari 0.', 'Enter a Pi price greater than 0.'),
+          'rose'
+        );
+        return null;
+      }
+      const item = state.oracleItems.find((i) => i.id === itemId);
+      if (!item) return null;
+      const evalRes = evaluateOraclePrice(item, hub, cleanPrice);
+      const cleanShop = sanitizeText(shopName, 60) || currentPioneer.name;
+      const report: OracleReport = {
+        id: `or-${Date.now()}`,
+        itemId,
+        hub,
+        shopName: cleanShop,
+        reporterHandle: currentPioneer.handle,
+        pricePi: cleanPrice,
+        medianAtReport: evalRes.median,
+        deviationPct: evalRes.deviationPct,
+        status: evalRes.status,
+        reasonId: evalRes.reasonId,
+        reasonEn: evalRes.reasonEn,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+
+      setState((prev) => {
+        const nextItems = prev.oracleItems.map((it) => {
+          if (it.id !== itemId || evalRes.status === 'quarantined') return it;
+          const nextHubs = it.hubPrices.map((hp) => {
+            if (hp.hub !== hub) return hp;
+            const newCount = hp.sourceCount + 1;
+            const nextMedian = Number(((hp.medianPi * hp.sourceCount + cleanPrice) / newCount).toFixed(2));
+            return {
+              ...hp,
+              medianPi: nextMedian,
+              minPi: Number(Math.min(hp.minPi, cleanPrice).toFixed(2)),
+              maxPi: Number(Math.max(hp.maxPi, cleanPrice).toFixed(2)),
+              sourceCount: newCount,
+              confidence: (newCount >= 18 ? 'High' : newCount >= 10 ? 'Medium' : 'Low') as 'High' | 'Medium' | 'Low',
+              updatedAt: 'Just now',
+            };
+          });
+          return { ...it, hubPrices: nextHubs };
+        });
+
+        const nextPioneers = prev.pioneers.map((p) => {
+          if (p.id !== CURRENT_USER_ID) return p;
+          if (evalRes.status === 'quarantined') {
+            return { ...p, trustScore: Math.max(0, p.trustScore - 3) };
+          }
+          return { ...p, trustScore: Math.min(1000, p.trustScore + 2) };
+        });
+
+        return {
+          ...prev,
+          oracleItems: nextItems,
+          oracleReports: [report, ...prev.oracleReports],
+          pioneers: nextPioneers,
+        };
+      });
+
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'oracle',
+        action:
+          evalRes.status === 'quarantined'
+            ? `Oracle quarantined outlier price (${cleanPrice} Pi) for ${item.nameEn} in ${hub}`
+            : `Reported fair price (${cleanPrice} Pi) for ${item.nameEn} in ${hub}`,
+        trustDelta: evalRes.status === 'quarantined' ? -3 : 2,
+      });
+      pushPassportEntry({
+        type: 'oracle',
+        titleId:
+          evalRes.status === 'quarantined'
+            ? `Laporan harga ${item.nameId} (${cleanPrice} Pi) dikarantina MIZAN`
+            : `Melaporkan harga jujur ${item.nameId} di ${hub} (${cleanPrice} Pi)`,
+        titleEn:
+          evalRes.status === 'quarantined'
+            ? `Price report for ${item.nameEn} (${cleanPrice} Pi) quarantined by MIZAN`
+            : `Reported fair ${item.nameEn} price in ${hub} (${cleanPrice} Pi)`,
+        deltaTrust: evalRes.status === 'quarantined' ? -3 : 2,
+      });
+      pushToast(
+        evalRes.status === 'quarantined'
+          ? tr(langRef.current, 'Harga dikarantina MIZAN (-3 trust)', 'Price quarantined by MIZAN (-3 trust)')
+          : tr(langRef.current, 'Laporan harga diterima (+2 trust)', 'Price report accepted (+2 trust)'),
+        langRef.current === 'id' ? evalRes.reasonId : evalRes.reasonEn,
+        evalRes.status === 'quarantined' ? 'rose' : 'emerald'
+      );
+      return report;
+    },
+    [appendAuditLog, currentPioneer.handle, currentPioneer.name, pushPassportEntry, pushToast, state.oracleItems]
+  );
+
+  const addForecastToStockPlan = useCallback(
+    (forecastId: string) => {
+      const fc = state.forecasts.find((f) => f.id === forecastId);
+      if (!fc) return;
+      if (state.stockPlan.some((s) => s.forecastId === forecastId)) {
+        pushToast(
+          tr(langRef.current, 'Sudah ada di rencana stok', 'Already in stock plan'),
+          fc.itemNameId,
+          'gold'
+        );
+        return;
+      }
+      const entry: StockPlanItem = {
+        id: `sp-${Date.now()}`,
+        forecastId: fc.id,
+        hub: fc.hub,
+        itemName: langRef.current === 'id' ? fc.itemNameId : fc.itemNameEn,
+        qtyNote: fc.recommendedQty,
+        reason: langRef.current === 'id' ? fc.reasoningId : fc.reasoningEn,
+        addedAt: new Date().toLocaleDateString(),
+        status: 'planned',
+      };
+      setState((prev) => ({
+        ...prev,
+        stockPlan: [entry, ...prev.stockPlan],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'ai',
+        action: `Added forecast "${fc.itemNameEn}" (${fc.recommendedQty}) to shop stock plan`,
+      });
+      pushToast(
+        tr(langRef.current, 'Ditambahkan ke Rencana Stok', 'Added to Stock Plan'),
+        `${entry.itemName} · ${fc.recommendedQty}`,
+        'cyan'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast, state.forecasts, state.stockPlan]
+  );
+
+  const toggleStockPlanStatus = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      stockPlan: prev.stockPlan.map((s) =>
+        s.id === id ? { ...s, status: s.status === 'planned' ? 'ready' : 'planned' } : s
+      ),
+    }));
+  }, []);
+
+  const removeStockPlanItem = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      stockPlan: prev.stockPlan.filter((s) => s.id !== id),
+    }));
+  }, []);
+
+  const requestCreditLoan = useCallback(
+    (amountPi: number, purpose: string, months: number): boolean => {
+      const eligibility = computeCreditLimit(currentPioneer);
+      const cleanAmt = Math.min(120, sanitizeAmount(amountPi));
+      const cleanPurpose = sanitizeText(purpose, 200);
+      if (!eligibility.eligible || cleanAmt <= 0 || cleanAmt > eligibility.maxLimitPi) {
+        pushToast(
+          tr(langRef.current, 'Melebihi batas gotong royong', 'Exceeds mutual-aid limit'),
+          tr(
+            langRef.current,
+            `Batas saat ini: ${eligibility.maxLimitPi} Pi`,
+            `Current eligible limit: ${eligibility.maxLimitPi} Pi`
+          ),
+          'rose'
+        );
+        return false;
+      }
+      if (!cleanPurpose) return false;
+      if (cleanAmt > state.creditPoolPi) {
+        pushToast(
+          tr(langRef.current, 'Saldo pool kredit tidak mencukupi', 'Insufficient credit pool'),
+          `${state.creditPoolPi.toFixed(1)} Pi available`,
+          'rose'
+        );
+        return false;
+      }
+      const perMonth = Number((cleanAmt / months).toFixed(2));
+      const loan: CreditLoan = {
+        id: `cr-${Date.now()}`,
+        borrowerHandle: currentPioneer.handle,
+        borrowerName: currentPioneer.name,
+        hub: currentPioneer.location.split(',')[0] || 'Luragung',
+        amountPi: cleanAmt,
+        purpose: cleanPurpose,
+        months,
+        serviceFeePct: 0,
+        status: 'Pending Review',
+        requestedAt: new Date().toISOString().slice(0, 10),
+        reasonSummary: `Skor ${currentPioneer.trustScore}, ${currentPioneer.tradesCompleted} transaksi, ${currentPioneer.vouchedBy} vouch. Biaya 0% gotong royong.`,
+        installments: Array.from({ length: months }, (_, i) => ({
+          number: i + 1,
+          dueLabel: `Bulan ${i + 1}`,
+          amountPi: i === months - 1 ? Number((cleanAmt - perMonth * (months - 1)).toFixed(2)) : perMonth,
+          paid: false,
+        })),
+      };
+      setState((prev) => ({
+        ...prev,
+        creditLoans: [loan, ...prev.creditLoans],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'credit',
+        action: `Requested mutual-aid credit ${cleanAmt} Pi (${months} mo, 0% fee): ${cleanPurpose}`,
+        amountPi: cleanAmt,
+      });
+      pushToast(
+        tr(langRef.current, 'Pengajuan dikirim ke Guardian', 'Request sent to Guardians'),
+        `${cleanAmt} Pi · 0% service fee`,
+        'cyan'
+      );
+      return true;
+    },
+    [appendAuditLog, currentPioneer, pushToast, state.creditPoolPi]
+  );
+
+  const approveCreditLoan = useCallback(
+    (loanId: string) => {
+      const target = state.creditLoans.find((l) => l.id === loanId);
+      if (!target || target.status !== 'Pending Review') return;
+      if (target.amountPi > state.creditPoolPi) return;
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setState((prev) => ({
+        ...prev,
+        creditPoolPi: Number((prev.creditPoolPi - target.amountPi).toFixed(2)),
+        walletBalance:
+          target.borrowerHandle === currentPioneer.handle
+            ? Number((prev.walletBalance + target.amountPi).toFixed(2))
+            : prev.walletBalance,
+        walletTxs:
+          target.borrowerHandle === currentPioneer.handle
+            ? [
+                {
+                  id: `tx-cr-${Date.now()}`,
+                  direction: 'in',
+                  type: 'credit',
+                  counterparty: 'Treasury Credit Pool',
+                  amountPi: target.amountPi,
+                  memo: `Gotong Royong Credit: ${target.purpose}`,
+                  timestamp: nowTime,
+                  channel: prev.meshOnline ? 'Online' : 'Offline Mesh',
+                  status: prev.meshOnline ? 'settled' : 'offline-queued',
+                },
+                ...prev.walletTxs,
+              ]
+            : prev.walletTxs,
+        creditLoans: prev.creditLoans.map((l) =>
+          l.id === loanId
+            ? { ...l, status: 'Active', approvedBy: '@kosasih_mizan' }
+            : l
+        ),
+      }));
+      appendAuditLog({
+        actor: '@kosasih_mizan',
+        actionType: 'credit',
+        action: `Approved mutual-aid credit ${target.amountPi} Pi for ${target.borrowerHandle}`,
+        amountPi: target.amountPi,
+      });
+      pushPassportEntry({
+        type: 'credit',
+        titleId: `Kredit gotong royong disetujui: ${target.amountPi} Pi (0% biaya)`,
+        titleEn: `Mutual-aid credit approved: ${target.amountPi} Pi (0% fee)`,
+        amountPi: target.amountPi,
+      });
+      pushToast(
+        tr(langRef.current, 'Kredit gotong royong disetujui', 'Mutual-aid credit approved'),
+        `${target.amountPi} Pi`,
+        'emerald'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushPassportEntry, pushToast, state.creditLoans, state.creditPoolPi]
+  );
+
+  const repayCreditInstallment = useCallback(
+    (loanId: string, markMediation = false): boolean => {
+      const target = state.creditLoans.find((l) => l.id === loanId);
+      if (!target || (target.status !== 'Active' && target.status !== 'Mediation')) return false;
+
+      if (markMediation) {
+        setState((prev) => ({
+          ...prev,
+          creditLoans: prev.creditLoans.map((l) =>
+            l.id === loanId ? { ...l, status: 'Mediation' } : l
+          ),
+        }));
+        appendAuditLog({
+          actor: currentPioneer.handle,
+          actionType: 'credit',
+          action: `Requested private Guardian mediation for credit ${loanId} (no public shaming)`,
+        });
+        pushToast(
+          tr(langRef.current, 'Mediasi Guardian diaktifkan', 'Guardian mediation requested'),
+          tr(langRef.current, 'Dibahas secara privat bersama Guardian hub.', 'Handled privately with your hub Guardian.'),
+          'gold'
+        );
+        return true;
+      }
+
+      const nextIdx = target.installments.findIndex((ins) => !ins.paid);
+      if (nextIdx === -1) return false;
+      const ins = target.installments[nextIdx];
+      if (state.walletBalance < ins.amountPi) {
+        pushToast(
+          tr(langRef.current, 'Saldo Pi tidak cukup', 'Insufficient Pi balance'),
+          `${ins.amountPi.toFixed(2)} Pi`,
+          'rose'
+        );
+        return false;
+      }
+      const isFinal = nextIdx === target.installments.length - 1;
+      const today = new Date().toISOString().slice(0, 10);
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      setState((prev) => ({
+        ...prev,
+        walletBalance: Number((prev.walletBalance - ins.amountPi).toFixed(2)),
+        creditPoolPi: Number((prev.creditPoolPi + ins.amountPi).toFixed(2)),
+        walletTxs: [
+          {
+            id: `tx-rep-${Date.now()}`,
+            direction: 'out',
+            type: 'credit',
+            counterparty: 'Treasury Credit Pool',
+            amountPi: ins.amountPi,
+            memo: `Repay ${ins.dueLabel} (${target.id})`,
+            timestamp: nowTime,
+            channel: prev.meshOnline ? 'Online' : 'Offline Mesh',
+            status: prev.meshOnline ? 'settled' : 'offline-queued',
+          },
+          ...prev.walletTxs,
+        ],
+        pioneers: prev.pioneers.map((p) =>
+          p.id === CURRENT_USER_ID
+            ? { ...p, trustScore: Math.min(1000, p.trustScore + (isFinal ? 8 : 3)) }
+            : p
+        ),
+        creditLoans: prev.creditLoans.map((l) => {
+          if (l.id !== loanId) return l;
+          const updatedIns = l.installments.map((item, idx) =>
+            idx === nextIdx ? { ...item, paid: true, paidAt: today } : item
+          );
+          return {
+            ...l,
+            status: isFinal ? 'Repaid' : 'Active',
+            installments: updatedIns,
+          };
+        }),
+      }));
+
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'credit',
+        action: `Repaid credit installment ${ins.dueLabel} (${ins.amountPi} Pi)`,
+        amountPi: ins.amountPi,
+        trustDelta: isFinal ? 8 : 3,
+      });
+      pushPassportEntry({
+        type: 'credit',
+        titleId: isFinal
+          ? `Melunasi kredit gotong royong tepat waktu (+8 trust)`
+          : `Membayar cicilan ${ins.dueLabel} (${ins.amountPi} Pi, +3 trust)`,
+        titleEn: isFinal
+          ? `Fully repaid mutual-aid credit on time (+8 trust)`
+          : `Repaid ${ins.dueLabel} installment (${ins.amountPi} Pi, +3 trust)`,
+        amountPi: ins.amountPi,
+        deltaTrust: isFinal ? 8 : 3,
+      });
+      pushToast(
+        isFinal
+          ? tr(langRef.current, 'Kredit lunas! (+8 trust)', 'Credit fully repaid! (+8 trust)')
+          : tr(langRef.current, 'Cicilan tercatat (+3 trust)', 'Installment recorded (+3 trust)'),
+        `${ins.amountPi.toFixed(2)} Pi`,
+        'emerald'
+      );
+      return true;
+    },
+    [appendAuditLog, currentPioneer.handle, pushPassportEntry, pushToast, state.creditLoans, state.walletBalance]
+  );
+
+  const addLogisticsRoute = useCallback(
+    (input: {
+      origin: string;
+      destination: string;
+      departureTime: string;
+      capacityKg: number;
+      rewardPiPerKg: number;
+      vehicle: string;
+    }): LogisticsRoute => {
+      const route: LogisticsRoute = {
+        id: `rt-${Date.now()}`,
+        origin: sanitizeText(input.origin, 40) || 'Luragung',
+        destination: sanitizeText(input.destination, 40) || 'Kuningan',
+        courierName: currentPioneer.name,
+        courierHandle: currentPioneer.handle,
+        courierTrust: currentPioneer.trustScore,
+        departureTime: sanitizeText(input.departureTime, 20) || '08:00 WIB',
+        capacityKg: Math.max(5, Math.min(500, Math.round(input.capacityKg))),
+        availableKg: Math.max(5, Math.min(500, Math.round(input.capacityKg))),
+        rewardPiPerKg: Math.max(0.05, Math.min(5, Number(input.rewardPiPerKg.toFixed(2)))),
+        vehicle: sanitizeText(input.vehicle, 40) || 'Kendaraan Warga',
+      };
+      setState((prev) => ({
+        ...prev,
+        logisticsRoutes: [route, ...prev.logisticsRoutes],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'logistics',
+        action: `Offered cargo route ${route.origin} -> ${route.destination} (${route.capacityKg} kg)`,
+      });
+      pushToast(
+        tr(langRef.current, 'Rute bagasi dibuka', 'Cargo route published'),
+        `${route.origin} -> ${route.destination}`,
+        'cyan'
+      );
+      return route;
+    },
+    [appendAuditLog, currentPioneer.handle, currentPioneer.name, currentPioneer.trustScore, pushToast]
+  );
+
+  const requestDelivery = useCallback(
+    (routeId: string, itemDesc: string, weightKg: number): boolean => {
+      const route = state.logisticsRoutes.find((r) => r.id === routeId);
+      if (!route) return false;
+      const w = Math.max(1, Math.min(route.availableKg, Math.round(weightKg)));
+      const rewardPi = Number((w * route.rewardPiPerKg).toFixed(2));
+      if (state.walletBalance < rewardPi) {
+        pushToast(
+          tr(langRef.current, 'Saldo Pi tidak mencukupi', 'Insufficient Pi balance'),
+          `${rewardPi.toFixed(2)} Pi`,
+          'rose'
+        );
+        return false;
+      }
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const cleanDesc = sanitizeText(itemDesc, 140) || `${w}kg barang warga`;
+      const txStatus: TxStatus = state.meshOnline ? 'pending' : 'offline-queued';
+      const del: LogisticsDelivery = {
+        id: `del-${Date.now()}`,
+        routeId,
+        origin: route.origin,
+        destination: route.destination,
+        itemDesc: cleanDesc,
+        weightKg: w,
+        rewardPi,
+        senderHandle: currentPioneer.handle,
+        courierHandle: route.courierHandle,
+        courierName: route.courierName,
+        stage: 'Requested',
+        createdAt: nowTime,
+        updatedAt: nowTime,
+        txStatus,
+        timeline: [{ stage: 'Requested', time: nowTime, note: `Menunggu penjemputan oleh ${route.courierName}` }],
+      };
+      setState((prev) => ({
+        ...prev,
+        logisticsRoutes: prev.logisticsRoutes.map((r) =>
+          r.id === routeId ? { ...r, availableKg: Math.max(0, r.availableKg - w) } : r
+        ),
+        deliveries: [del, ...prev.deliveries],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'logistics',
+        action: `Requested delivery (${w}kg) on ${route.origin} -> ${route.destination}`,
+        amountPi: rewardPi,
+      });
+      pushToast(
+        tr(langRef.current, 'Kurir dicocokkan!', 'Matched with courier!'),
+        `${route.courierName} · ${rewardPi.toFixed(2)} Pi (escrow)`,
+        'violet'
+      );
+      return true;
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast, state.logisticsRoutes, state.meshOnline, state.walletBalance]
+  );
+
+  const advanceDeliveryStage = useCallback(
+    (deliveryId: string) => {
+      const stages: DeliveryStage[] = ['Requested', 'Picked Up', 'On Route', 'Delivered', 'Confirmed'];
+      const target = state.deliveries.find((d) => d.id === deliveryId);
+      if (!target) return;
+      const idx = stages.indexOf(target.stage);
+      if (idx === -1 || idx >= stages.length - 1) return;
+      const nextStage = stages[idx + 1];
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const isConfirmed = nextStage === 'Confirmed';
+      const offline = !state.meshOnline;
+
+      setState((prev) => ({
+        ...prev,
+        walletBalance: isConfirmed
+          ? Number(Math.max(0, prev.walletBalance - target.rewardPi).toFixed(2))
+          : prev.walletBalance,
+        walletTxs: isConfirmed
+          ? [
+              {
+                id: `tx-log-${Date.now()}`,
+                direction: 'out',
+                type: 'logistics',
+                counterparty: `${target.courierName} (${target.courierHandle})`,
+                amountPi: target.rewardPi,
+                memo: `Delivery ${target.origin} -> ${target.destination}: ${target.itemDesc}`,
+                timestamp: nowTime,
+                channel: offline ? 'Offline Mesh' : 'Online',
+                status: offline ? 'offline-queued' : 'settled',
+              },
+              ...prev.walletTxs,
+            ]
+          : prev.walletTxs,
+        pioneers: isConfirmed
+          ? prev.pioneers.map((p) => {
+              if (p.id === CURRENT_USER_ID) {
+                return { ...p, trustScore: Math.min(1000, p.trustScore + 4), tradesCompleted: p.tradesCompleted + 1 };
+              }
+              if (p.handle === target.courierHandle) {
+                return { ...p, trustScore: Math.min(1000, p.trustScore + 4) };
+              }
+              return p;
+            })
+          : prev.pioneers,
+        deliveries: prev.deliveries.map((d) =>
+          d.id === deliveryId
+            ? {
+                ...d,
+                stage: nextStage,
+                updatedAt: nowTime,
+                txStatus: isConfirmed ? (offline ? 'offline-queued' : 'settled') : d.txStatus,
+                timeline: [
+                  ...d.timeline,
+                  {
+                    stage: nextStage,
+                    time: nowTime,
+                    note: isConfirmed
+                      ? offline
+                        ? 'Dikonfirmasi penerima — antri offline di mesh'
+                        : 'Dikonfirmasi penerima — Pi dilepas & trust naik'
+                      : `Status diperbarui ke ${nextStage}`,
+                  },
+                ],
+              }
+            : d
+        ),
+      }));
+
+      if (isConfirmed) {
+        appendAuditLog({
+          actor: currentPioneer.handle,
+          actionType: 'logistics',
+          action: `Confirmed delivery ${deliveryId} (${target.rewardPi} Pi released, ${offline ? 'offline-queued' : 'settled'})`,
+          amountPi: target.rewardPi,
+          trustDelta: 4,
+        });
+        pushPassportEntry({
+          type: 'logistics',
+          titleId: `Konfirmasi kirim ${target.origin}–${target.destination} (+4 trust)`,
+          titleEn: `Confirmed delivery ${target.origin}–${target.destination} (+4 trust)`,
+          amountPi: target.rewardPi,
+          deltaTrust: 4,
+          status: offline ? 'offline-queued' : 'settled',
+        });
+        pushToast(
+          offline
+            ? tr(langRef.current, 'Konfirmasi masuk antrian mesh offline', 'Confirmation queued in offline mesh')
+            : tr(langRef.current, 'Pi dilepas & trust naik (+4)', 'Pi released & trust boosted (+4)'),
+          `${target.rewardPi.toFixed(2)} Pi`,
+          offline ? 'gold' : 'emerald'
+        );
+      } else {
+        pushToast(
+          tr(langRef.current, `Status pengiriman: ${nextStage}`, `Delivery stage: ${nextStage}`),
+          target.itemDesc,
+          'cyan'
+        );
+      }
+    },
+    [appendAuditLog, currentPioneer.handle, pushPassportEntry, pushToast, state.deliveries, state.meshOnline]
+  );
+
+  const completeAcademyLesson = useCallback(
+    (lessonId: string, badgeLabel: string, trustBonus: number) => {
+      if (state.completedLessonIds.includes(lessonId)) return;
+      setState((prev) => ({
+        ...prev,
+        completedLessonIds: [...prev.completedLessonIds, lessonId],
+        academyBadges: prev.academyBadges.includes(badgeLabel)
+          ? prev.academyBadges
+          : [...prev.academyBadges, badgeLabel],
+        pioneers: prev.pioneers.map((p) =>
+          p.id === CURRENT_USER_ID
+            ? {
+                ...p,
+                trustScore: Math.min(1000, p.trustScore + trustBonus),
+                badges: p.badges.includes(badgeLabel) ? p.badges : [...p.badges, badgeLabel],
+              }
+            : p
+        ),
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'academy',
+        action: `Completed Academy track "${badgeLabel}" (+${trustBonus} trust)`,
+        trustDelta: trustBonus,
+      });
+      pushPassportEntry({
+        type: 'academy',
+        titleId: `Lulus Akademi: ${badgeLabel} (+${trustBonus} trust)`,
+        titleEn: `Completed Academy: ${badgeLabel} (+${trustBonus} trust)`,
+        deltaTrust: trustBonus,
+      });
+      pushToast(
+        tr(langRef.current, `Lencana Akademi Diraih!`, `Academy Badge Earned!`),
+        `${badgeLabel} (+${trustBonus} trust)`,
+        'emerald'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, pushPassportEntry, pushToast, state.completedLessonIds]
+  );
+
+  const postHealthNeed = useCallback(
+    (input: {
+      title: string;
+      hub: string;
+      healthType: 'Transport' | 'Medicine' | 'Blood Donor' | 'Cadre';
+      bloodType?: string;
+      rewardPi: number;
+      details: string;
+    }) => {
+      const cleanTitle = sanitizeText(input.title, 100) || 'Urgent Health Aid';
+      const newNeed: NeedItem = {
+        id: `n-health-${Date.now()}`,
+        title: cleanTitle,
+        titleId: cleanTitle,
+        category: 'Medical',
+        requesterName: currentPioneer.name,
+        requesterHandle: currentPioneer.handle,
+        location: `${input.hub} (Hub Only — Privat)`,
+        coordinates: { x: 48 + Math.random() * 14, y: 42 + Math.random() * 16 },
+        urgency: 'High',
+        rewardPi: Math.max(0, Number(input.rewardPi.toFixed(2))),
+        quantity: input.healthType === 'Blood Donor' ? `Gol. ${input.bloodType || 'O+'}` : input.healthType,
+        status: 'Open',
+        createdAt: 'Just now',
+        details: sanitizeText(input.details, 280),
+        isHealth: true,
+        privacyHubOnly: true,
+        healthType: input.healthType,
+        bloodType: input.bloodType,
+      };
+      setState((prev) => ({
+        ...prev,
+        needs: [newNeed, ...prev.needs],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'health',
+        action: `Posted urgent health mutual-aid need (${input.healthType}) in ${input.hub} [hub-only privacy]`,
+      });
+      pushToast(
+        tr(langRef.current, 'Kebutuhan medis diposting (Hub Privat)', 'Health need posted (Hub Privacy)'),
+        cleanTitle,
+        'rose'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, currentPioneer.name, pushToast]
+  );
+
+  const addHealthDisbursement = useCallback(
+    (title: string, hub: string, amountPi: number, category: HealthDisbursement['category']): boolean => {
+      const cleanAmt = Math.min(200, sanitizeAmount(amountPi));
+      if (cleanAmt <= 0 || cleanAmt > state.healthFundPi) {
+        pushToast(
+          tr(langRef.current, 'Dana Kesehatan tidak mencukupi', 'Insufficient Health Fund'),
+          `${state.healthFundPi.toFixed(1)} Pi`,
+          'rose'
+        );
+        return false;
+      }
+      const entry: HealthDisbursement = {
+        id: `hd-${Date.now()}`,
+        title: sanitizeText(title, 120) || 'Health logistics aid',
+        hub,
+        amountPi: cleanAmt,
+        date: new Date().toISOString().slice(0, 10),
+        verifiedBy: '@kosasih_mizan',
+        category,
+      };
+      setState((prev) => ({
+        ...prev,
+        healthFundPi: Number((prev.healthFundPi - cleanAmt).toFixed(2)),
+        healthDisbursements: [entry, ...prev.healthDisbursements],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'health',
+        action: `Disbursed ${cleanAmt} Pi from Health Fund (${category}) in ${hub}`,
+        amountPi: cleanAmt,
+      });
+      pushToast(
+        tr(langRef.current, 'Penyaluran Dana Kesehatan dicatat', 'Health Fund disbursement recorded'),
+        `${cleanAmt} Pi · ${hub}`,
+        'emerald'
+      );
+      return true;
+    },
+    [appendAuditLog, currentPioneer.handle, pushToast, state.healthFundPi]
+  );
+
+  const addLandRecord = useCallback(
+    (input: {
+      projectName: string;
+      hub: string;
+      type: LandCarbonRecord['type'];
+      landAreaHa: number;
+      treesPlanted: number;
+      harvestYieldLabel: string;
+    }) => {
+      const trees = Math.max(0, Math.round(input.treesPlanted));
+      const area = Math.max(0.05, Number(input.landAreaHa.toFixed(2)));
+      // Honest estimate formula: ~22 kg CO2/tree/year (young-mid tree avg) or solar offset estimate
+      const co2Est =
+        input.type === 'Solar Array'
+          ? Math.round(area * 18000)
+          : Math.round(trees * 22 + area * 120);
+      const record: LandCarbonRecord = {
+        id: `lc-${Date.now()}`,
+        projectName: sanitizeText(input.projectName, 90) || 'Community Green Site',
+        hub: input.hub,
+        type: input.type,
+        stewardHandle: currentPioneer.handle,
+        stewardName: currentPioneer.name,
+        landAreaHa: area,
+        treesPlanted: trees,
+        co2AbsorbedKgYear: co2Est,
+        harvestYieldLabel: sanitizeText(input.harvestYieldLabel, 60) || 'TBD',
+        updatedAt: new Date().toISOString().slice(0, 10),
+        isEstimate: true,
+      };
+      setState((prev) => ({
+        ...prev,
+        landRecords: [record, ...prev.landRecords],
+      }));
+      appendAuditLog({
+        actor: currentPioneer.handle,
+        actionType: 'land',
+        action: `Recorded land/carbon estimate "${record.projectName}" (${trees} trees, ~${co2Est} kg CO2/yr)`,
+      });
+      pushPassportEntry({
+        type: 'land',
+        titleId: `Mencatat lahan hijau: ${record.projectName} (${trees} pohon)`,
+        titleEn: `Recorded green site: ${record.projectName} (${trees} trees)`,
+      });
+      pushToast(
+        tr(langRef.current, 'Catatan lahan & estimasi CO2 disimpan', 'Land & CO2 estimate recorded'),
+        `~${co2Est.toLocaleString()} kg CO2/yr (estimasi)`,
+        'emerald'
+      );
+    },
+    [appendAuditLog, currentPioneer.handle, currentPioneer.name, pushPassportEntry, pushToast]
+  );
+
   return (
     <PSLContext.Provider
       value={{
@@ -2582,6 +3483,20 @@ export function PSLProvider({ children }: { children: React.ReactNode }) {
         openGuardianHelpFor,
         submitGuardianCase,
         updateGuardianCaseStatus,
+        reportOraclePrice,
+        addForecastToStockPlan,
+        toggleStockPlanStatus,
+        removeStockPlanItem,
+        requestCreditLoan,
+        approveCreditLoan,
+        repayCreditInstallment,
+        addLogisticsRoute,
+        requestDelivery,
+        advanceDeliveryStage,
+        completeAcademyLesson,
+        postHealthNeed,
+        addHealthDisbursement,
+        addLandRecord,
       }}
     >
       {children}

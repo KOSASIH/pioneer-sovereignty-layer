@@ -3,13 +3,17 @@ import {
   AlertTriangle,
   Award,
   BarChart3,
+  BookOpen,
   Bot,
   Clock,
   Globe2,
+  HandHeart,
+  HeartPulse,
   HelpCircle,
   Landmark,
   LayoutDashboard,
   LifeBuoy,
+  LineChart,
   Lock,
   MapPin,
   Megaphone,
@@ -21,6 +25,8 @@ import {
   SlidersHorizontal,
   Sprout,
   Store,
+  TrendingUp,
+  Truck,
   UserCheck,
   Wallet,
   Wifi,
@@ -57,6 +63,12 @@ const MODULE_ICONS: Record<ModuleId, React.ComponentType<{ className?: string }>
   sovereignty: Sprout,
   mesh: Wifi,
   governance: Scale,
+  oracle: TrendingUp,
+  credit: HandHeart,
+  logistics: Truck,
+  academy: BookOpen,
+  health: HeartPulse,
+  analytics: LineChart,
   admin: Lock,
 };
 
@@ -512,7 +524,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 <div className="mb-5 flex items-center justify-between border-b border-slate-800 pb-4">
                   <span className="font-display text-base font-semibold tracking-[0.22em] text-slate-100">
-                    PSL V4
+                    PSL V5
                   </span>
                   <button
                     onClick={() => setMobileMenuOpen(false)}
@@ -619,7 +631,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {pickCopy('footerManifesto', language)}
               </p>
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-mono-tabular">
-                <span className="text-violet-300">PSL V4</span>
+                <span className="text-violet-300">PSL V5</span>
                 <span aria-hidden="true">·</span>
                 <span className={appMode === 'real' ? 'text-emerald-400' : 'text-amber-300'}>
                   {appMode === 'real' ? 'PI CONNECTED' : 'DEMO MODE'}

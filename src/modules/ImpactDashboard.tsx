@@ -37,6 +37,10 @@ export function ImpactDashboard() {
     scamReports,
     federationHubs,
     onboardedShops,
+    creditLoans,
+    deliveries,
+    completedLessonIds,
+    landRecords,
     activityFeed,
     language,
     pushToast,
@@ -62,8 +66,12 @@ export function ImpactDashboard() {
       riceReserveKg: 42850,
       solarKwh: 18940,
       villagesConnected: federationHubs.length,
+      creditHelped: creditLoans.length,
+      deliveriesDone: deliveries.filter((d) => d.stage === 'Confirmed').length,
+      lessonsDone: completedLessonIds.length,
+      treesPlanted: landRecords.reduce((s, r) => s + r.treesPlanted, 0),
     };
-  }, [federationHubs, needs, onboardedShops.length, piCirculating, scamReports]);
+  }, [federationHubs, needs, onboardedShops.length, piCirculating, scamReports, creditLoans, deliveries, completedLessonIds, landRecords]);
 
   const leaderboard = useMemo(
     () =>
@@ -97,6 +105,10 @@ export function ImpactDashboard() {
     { label: tr(language, 'Cadangan Beras', 'Rice Reserves'), value: metrics.riceReserveKg, suffix: ' kg', icon: Wheat, accent: 'text-amber-200' },
     { label: tr(language, 'Energi Surya', 'Solar Generated'), value: metrics.solarKwh, suffix: ' kWh', icon: Sun, accent: 'text-yellow-300' },
     { label: tr(language, 'Desa & Kota Terhubung', 'Hubs Connected'), value: metrics.villagesConnected, suffix: '', icon: Globe2, accent: 'text-cyan-200' },
+    { label: tr(language, 'Usaha Dibantu Kredit', 'Credit Helped Shops'), value: metrics.creditHelped, suffix: '', icon: HandHeart, accent: 'text-amber-300' },
+    { label: tr(language, 'Pengiriman Selesai', 'Deliveries Done'), value: metrics.deliveriesDone, suffix: '', icon: Radio, accent: 'text-cyan-300' },
+    { label: tr(language, 'Pelajaran Akademi Lulus', 'Lessons Completed'), value: metrics.lessonsDone, suffix: '', icon: ShieldCheck, accent: 'text-emerald-300' },
+    { label: tr(language, 'Pohon Tercatat (est.)', 'Trees Recorded (est.)'), value: metrics.treesPlanted, suffix: '', icon: Wheat, accent: 'text-emerald-200' },
   ];
 
   return (

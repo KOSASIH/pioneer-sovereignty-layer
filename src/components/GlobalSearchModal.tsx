@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
+  BookOpen,
   Clock,
   Globe2,
   Landmark,
@@ -10,10 +11,13 @@ import {
   Search,
   ShieldCheck,
   Store,
+  TrendingUp,
+  Truck,
   X,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePSL } from '../context/PSLContext';
+import { ACADEMY_TRACKS } from '../data/v5SeedData';
 import { pickCopy, tr } from '../i18n/translations';
 import { ModuleId } from '../types';
 
@@ -21,7 +25,7 @@ interface PaletteItem {
   id: string;
   entityId: string;
   module: ModuleId;
-  category: 'pioneer' | 'need' | 'skill' | 'shop' | 'project' | 'hub' | 'proposal' | 'guardian';
+  category: 'pioneer' | 'need' | 'skill' | 'shop' | 'project' | 'hub' | 'proposal' | 'guardian' | 'oracle' | 'logistics' | 'academy';
   title: string;
   subtitle: string;
 }
@@ -39,6 +43,8 @@ export function GlobalSearchModal() {
     onboardedShops,
     proposals,
     guardians,
+    oracleItems,
+    logisticsRoutes,
     jumpToResult,
     language,
   } = usePSL();
@@ -175,8 +181,50 @@ export function GlobalSearchModal() {
         })
       );
 
+    oracleItems
+      .filter((o) => !q || o.nameId.toLowerCase().includes(q) || o.nameEn.toLowerCase().includes(q))
+      .slice(0, 3)
+      .forEach((o) =>
+        list.push({
+          id: `or-${o.id}`,
+          entityId: o.id,
+          module: 'oracle',
+          category: 'oracle',
+          title: language === 'id' ? o.nameId : o.nameEn,
+          subtitle: `Price Oracle · ${o.hubPrices[0]?.minPi.toFixed(2)}–${o.hubPrices[0]?.maxPi.toFixed(2)} Pi/${o.unit}`,
+        })
+      );
+
+    logisticsRoutes
+      .filter((r) => !q || r.origin.toLowerCase().includes(q) || r.destination.toLowerCase().includes(q) || r.courierName.toLowerCase().includes(q))
+      .slice(0, 2)
+      .forEach((r) =>
+        list.push({
+          id: `lg-${r.id}`,
+          entityId: r.id,
+          module: 'logistics',
+          category: 'logistics',
+          title: `${r.origin} → ${r.destination}`,
+          subtitle: `${r.courierName} · ${r.availableKg} kg · ${r.rewardPiPerKg} Pi/kg`,
+        })
+      );
+
+    ACADEMY_TRACKS
+      .filter((t) => !q || t.titleId.toLowerCase().includes(q) || t.titleEn.toLowerCase().includes(q))
+      .slice(0, 2)
+      .forEach((t) =>
+        list.push({
+          id: `ac-${t.id}`,
+          entityId: t.id,
+          module: 'academy',
+          category: 'academy',
+          title: language === 'id' ? t.titleId : t.titleEn,
+          subtitle: `Academy · ${t.readMinutes} min · +${t.trustBonus} trust`,
+        })
+      );
+
     return list;
-  }, [query, pioneers, needs, treasuryProjects, skills, shopProducts, federationHubs, onboardedShops, proposals, guardians, language]);
+  }, [query, pioneers, needs, treasuryProjects, skills, shopProducts, federationHubs, onboardedShops, proposals, guardians, oracleItems, logisticsRoutes, language]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -205,6 +253,9 @@ export function GlobalSearchModal() {
     if (cat === 'hub') return { Icon: Globe2, color: 'text-violet-300' };
     if (cat === 'proposal') return { Icon: Scale, color: 'text-cyan-300' };
     if (cat === 'guardian') return { Icon: LifeBuoy, color: 'text-emerald-300' };
+    if (cat === 'oracle') return { Icon: TrendingUp, color: 'text-cyan-400' };
+    if (cat === 'logistics') return { Icon: Truck, color: 'text-violet-300' };
+    if (cat === 'academy') return { Icon: BookOpen, color: 'text-emerald-300' };
     return { Icon: Store, color: 'text-emerald-400' };
   };
 

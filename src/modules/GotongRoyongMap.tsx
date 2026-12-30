@@ -165,6 +165,11 @@ export function GotongRoyongMap() {
                 <div>
                   <p className="font-mono-tabular text-xs text-slate-400">
                     {selectedNeed.location} · {selectedNeed.category} · {selectedNeed.createdAt}
+                    {selectedNeed.privacyHubOnly && (
+                      <span className="ml-2 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">
+                        {tr(language, 'MEDIS · PRIVAT HUB', 'HEALTH · HUB ONLY')}
+                      </span>
+                    )}
                   </p>
                   <h2 className="mt-1 font-display text-xl font-semibold text-slate-50">
                     {language === 'id' ? selectedNeed.titleId : selectedNeed.title}

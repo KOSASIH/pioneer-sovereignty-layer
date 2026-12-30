@@ -1,4 +1,5 @@
-import { Sprout, Sun, Wheat } from 'lucide-react';
+import { Award, Copy, Info, Sprout, Sun, TreePine, Wheat } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -13,7 +14,57 @@ import { FOOD_ENERGY_ASSETS, SEASONAL_HARVEST_DATA } from '../data/seedData';
 import { tr } from '../i18n/translations';
 
 export function FoodEnergySovereignty() {
-  const { language } = usePSL();
+  const { language, landRecords, addLandRecord, currentPioneer, pushToast } = usePSL();
+  const [projectName, setProjectName] = useState('');
+  const [hub, setHub] = useState('Luragung');
+  const [siteType, setSiteType] = useState<'Farm' | 'Tree Planting' | 'Solar Array'>('Tree Planting');
+  const [areaHa, setAreaHa] = useState('0.5');
+  const [trees, setTrees] = useState('50');
+  const [yieldLabel, setYieldLabel] = useState('Buah & konservasi');
+  const [showMethod, setShowMethod] = useState(false);
+
+  const hubGreenScores = useMemo(() => {
+    const map = new Map<string, { hub: string; trees: number; co2: number; score: number }>();
+    landRecords.forEach((r) => {
+      const prev = map.get(r.hub) ?? { hub: r.hub, trees: 0, co2: 0, score: 0 };
+      prev.trees += r.treesPlanted;
+      prev.co2 += r.co2AbsorbedKgYear;
+      prev.score = Math.min(100, Math.round(prev.co2 / 120));
+      map.set(r.hub, prev);
+    });
+    return [...map.values()].sort((a, b) => b.co2 - a.co2);
+  }, [landRecords]);
+
+  const totalTrees = landRecords.reduce((s, r) => s + r.treesPlanted, 0);
+  const totalCo2 = landRecords.reduce((s, r) => s + r.co2AbsorbedKgYear, 0);
+
+  const handleAddLand = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!projectName.trim()) return;
+    addLandRecord({
+      projectName,
+      hub,
+      type: siteType,
+      landAreaHa: Number(areaHa) || 0.2,
+      treesPlanted: Number(trees) || 0,
+      harvestYieldLabel: yieldLabel,
+    });
+    setProjectName('');
+  };
+
+  const handleCopyCert = async () => {
+    const text = `PSL V5 Green Contributor Certificate — ${currentPioneer.name} (${currentPioneer.handle}) · Community ledger: ${totalTrees} trees & ~${totalCo2.toLocaleString()} kg CO2/yr (honest estimate).`;
+    try {
+      await navigator.clipboard.writeText(text);
+      pushToast(
+        tr(language, 'Sertifikat kontributor disalin', 'Contributor certificate copied'),
+        undefined,
+        'emerald'
+      );
+    } catch {
+      pushToast(tr(language, 'Salin manual', 'Copy manually'), text, 'gold');
+    }
+  };
 
   const totalRiceKg = FOOD_ENERGY_ASSETS.filter((a) => a.unit === 'kg').reduce(
     (s, a) => s + a.metricValue,
@@ -183,6 +234,130 @@ export function FoodEnergySovereignty() {
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* V5 Carbon & Land Ledger */}
+      <div className="psl-panel-cyan space-y-5 rounded-2xl p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-mono-tabular text-[11px] tracking-[0.16em] text-emerald-300">
+              {tr(language, 'BUKU BESAR KARBON & LAHAN (ESTIMASI JUJUR)', 'CARBON & LAND LEDGER (HONEST ESTIMATES)')}
+            </p>
+            <h2 className="mt-1 font-display flex items-center gap-2 text-xl font-semibold text-white">
+              <TreePine className="h-5 w-5 text-emerald-400" />
+              {tr(language, 'Ledger Pohon, Lahan & Serapan CO2', 'Trees, Land Area & CO2 Estimate Ledger')}
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMethod((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+            >
+              <Info className="h-3.5 w-3.5 text-cyan-400" />
+              {tr(language, 'Metodologi', 'Methodology')}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyCert}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              <Award className="h-3.5 w-3.5" />
+              {tr(language, 'Salin Sertifikat', 'Copy Certificate')}
+              <Copy className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+
+        {showMethod && (
+          <div className="rounded-xl border border-cyan-500/35 bg-cyan-950/25 p-3.5 text-xs text-cyan-100">
+            {tr(
+              language,
+              'Estimasi jujur: setiap pohon muda-menengah diperkirakan menyerap ~22 kg CO2/tahun ditambah faktor tutupan lahan ~120 kg/ha/tahun. Untuk surya atap menggunakan perkiraan substitusi emisi lokal. Angka ini adalah estimasi komunitas, bukan kredit karbon tersertifikasi.',
+              'Honest estimate methodology: each tree is estimated at ~22 kg CO2/year plus ~120 kg/ha/year cover factor. Solar arrays use local grid-offset estimates. These are transparent community estimates, not audited commercial carbon credits.'
+            )}
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <p className="text-xs text-slate-400">{tr(language, 'Total Pohon Tercatat', 'Total Trees Recorded')}</p>
+            <p className="mt-1 font-mono-tabular text-2xl font-bold text-emerald-300">{totalTrees.toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <p className="text-xs text-slate-400">{tr(language, 'Estimasi Serapan CO2 / thn', 'Est. CO2 Absorbed / yr')}</p>
+            <p className="mt-1 font-mono-tabular text-2xl font-bold text-cyan-300">~{totalCo2.toLocaleString()} kg</p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <p className="text-xs text-slate-400">{tr(language, 'Hub Paling Hijau', 'Top Green Hub')}</p>
+            <p className="mt-1 font-display text-xl font-bold text-amber-300">
+              {hubGreenScores[0]?.hub ?? 'Luragung'} ({hubGreenScores[0]?.score ?? 0})
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-2.5">
+            {landRecords.map((r) => (
+              <div key={r.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-white">{r.projectName}</p>
+                    <p className="mt-0.5 text-slate-400">
+                      {r.hub} · {r.type} · {r.landAreaHa} ha · {r.treesPlanted} {tr(language, 'pohon', 'trees')}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono-tabular text-emerald-300">
+                    ~{r.co2AbsorbedKgYear.toLocaleString()} kg/yr*
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {tr(language, 'Hasil:', 'Yield:')} {r.harvestYieldLabel} · {tr(language, 'Pengurus:', 'Steward:')} {r.stewardHandle}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <form onSubmit={handleAddLand} className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs">
+            <h3 className="font-display text-sm font-semibold text-white">
+              {tr(language, 'Catat Lahan / Penanaman Baru', 'Record New Green Site')}
+            </h3>
+            <input
+              required
+              value={projectName}
+              onChange={(e) => setProjectName(e.target.value)}
+              placeholder={tr(language, 'Nama kebun / penanaman...', 'Site / planting name...')}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 outline-none focus:border-emerald-400"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={hub} onChange={(e) => setHub(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100">
+                <option value="Luragung">Luragung</option>
+                <option value="Kuningan">Kuningan</option>
+                <option value="Cirebon">Cirebon</option>
+                <option value="Jakarta">Jakarta</option>
+              </select>
+              <select value={siteType} onChange={(e) => setSiteType(e.target.value as typeof siteType)} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100">
+                <option value="Tree Planting">{tr(language, 'Tanam Pohon', 'Tree Planting')}</option>
+                <option value="Farm">{tr(language, 'Lahan Pangan', 'Farm')}</option>
+                <option value="Solar Array">{tr(language, 'Panel Surya', 'Solar Array')}</option>
+              </select>
+              <input type="number" step="0.1" min="0.1" value={areaHa} onChange={(e) => setAreaHa(e.target.value)} placeholder="Ha" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono-tabular text-slate-100" />
+              <input type="number" min="0" value={trees} onChange={(e) => setTrees(e.target.value)} placeholder="Trees" className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono-tabular text-slate-100" />
+            </div>
+            <input
+              value={yieldLabel}
+              onChange={(e) => setYieldLabel(e.target.value)}
+              placeholder={tr(language, 'Estimasi panen / manfaat...', 'Harvest / output note...')}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100"
+            />
+            <button type="submit" className="w-full rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 hover:bg-emerald-400">
+              {tr(language, 'Simpan ke Ledger Karbon', 'Save to Carbon Ledger')}
+            </button>
+            <p className="text-[10px] text-slate-500">
+              *{tr(language, 'Estimasi komunitas, bukan sertifikat karbon resmi.', 'Community estimate, not an audited carbon credit.')}
+            </p>
+          </form>
         </div>
       </div>
     </div>

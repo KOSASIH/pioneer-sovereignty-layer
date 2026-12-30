@@ -128,7 +128,7 @@ export function OnboardingModal() {
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-amber-300" />
               <span className="font-display text-sm font-semibold tracking-[0.18em] text-slate-100">
-                PSL V4
+                PSL V5
               </span>
             </div>
             <div className="flex items-center gap-2">

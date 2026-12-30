@@ -21,6 +21,12 @@ export type ModuleId =
   | 'guardians'
   | 'impact'
   | 'kit'
+  | 'oracle'
+  | 'credit'
+  | 'logistics'
+  | 'academy'
+  | 'health'
+  | 'analytics'
   | 'admin';
 
 export type ScamCategory =
@@ -98,6 +104,10 @@ export interface NeedItem {
   helperHandle?: string;
   createdAt: string;
   details: string;
+  isHealth?: boolean;
+  privacyHubOnly?: boolean;
+  healthType?: 'Transport' | 'Medicine' | 'Blood Donor' | 'Cadre';
+  bloodType?: string;
 }
 
 export interface ShopProduct {
@@ -231,7 +241,20 @@ export interface PassportStamp {
 export interface PassportTimelineEvent {
   id: string;
   date: string;
-  type: 'commerce' | 'treasury' | 'need' | 'skill' | 'trust' | 'scam' | 'mesh';
+  type:
+    | 'commerce'
+    | 'treasury'
+    | 'need'
+    | 'skill'
+    | 'trust'
+    | 'scam'
+    | 'mesh'
+    | 'oracle'
+    | 'credit'
+    | 'logistics'
+    | 'academy'
+    | 'health'
+    | 'land';
   titleId: string;
   titleEn: string;
   deltaTrust?: number;
@@ -254,7 +277,7 @@ export interface ActivityEvent {
 export interface WalletTransaction {
   id: string;
   direction: 'in' | 'out';
-  type: 'transfer' | 'shop' | 'stake' | 'need' | 'skill' | 'credit';
+  type: 'transfer' | 'shop' | 'stake' | 'need' | 'skill' | 'credit' | 'logistics' | 'health';
   counterparty: string;
   amountPi: number;
   memo: string;
@@ -304,6 +327,13 @@ export type AuditActionType =
   | 'ambassador'
   | 'guardian'
   | 'emergency'
+  | 'oracle'
+  | 'credit'
+  | 'logistics'
+  | 'academy'
+  | 'health'
+  | 'land'
+  | 'ai'
   | 'admin';
 
 export interface AuditLogEntry {
@@ -476,3 +506,231 @@ export interface AccessibilitySettings {
   reduceMotion: boolean;
   dataSaver: boolean;
 }
+
+// ---------- V5: THE SOVEREIGN INTELLIGENCE UPDATE TYPES ----------
+
+export interface OracleTrendPoint {
+  day: string;
+  pricePi: number;
+  medianPi: number;
+}
+
+export interface OracleHubPrice {
+  hub: string;
+  minPi: number;
+  maxPi: number;
+  medianPi: number;
+  sourceCount: number;
+  confidence: 'High' | 'Medium' | 'Low';
+  updatedAt: string;
+}
+
+export interface OracleItem {
+  id: string;
+  nameId: string;
+  nameEn: string;
+  unit: string;
+  category: 'Staple' | 'Energy' | 'Telecom' | 'Transport';
+  hubPrices: OracleHubPrice[];
+  trend14d: OracleTrendPoint[];
+}
+
+export interface OracleReport {
+  id: string;
+  itemId: string;
+  hub: string;
+  shopName: string;
+  reporterHandle: string;
+  pricePi: number;
+  medianAtReport: number;
+  deviationPct: number;
+  status: 'accepted' | 'quarantined';
+  reasonId: string;
+  reasonEn: string;
+  timestamp: string;
+}
+
+export interface NeedForecast {
+  id: string;
+  hub: string;
+  itemId: string;
+  itemNameId: string;
+  itemNameEn: string;
+  changePct: number;
+  headlineId: string;
+  headlineEn: string;
+  reasoningId: string;
+  reasoningEn: string;
+  signals: string[];
+  recommendedQty: string;
+  confidence: 'High' | 'Medium' | 'Low';
+  horizonDays: number;
+}
+
+export interface ForecastAccuracyPoint {
+  week: string;
+  predictedPct: number;
+  actualPct: number;
+  hub: string;
+  item: string;
+}
+
+export interface StockPlanItem {
+  id: string;
+  forecastId: string;
+  hub: string;
+  itemName: string;
+  qtyNote: string;
+  reason: string;
+  addedAt: string;
+  status: 'planned' | 'ready';
+}
+
+export type CreditStatus = 'Pending Review' | 'Active' | 'Repaid' | 'Mediation';
+
+export interface CreditInstallment {
+  number: number;
+  dueLabel: string;
+  amountPi: number;
+  paid: boolean;
+  paidAt?: string;
+}
+
+export interface CreditLoan {
+  id: string;
+  borrowerHandle: string;
+  borrowerName: string;
+  hub: string;
+  amountPi: number;
+  purpose: string;
+  months: number;
+  serviceFeePct: number; // Always 0% or capped minimal mutual-aid cost
+  status: CreditStatus;
+  requestedAt: string;
+  approvedBy?: string;
+  reasonSummary: string;
+  installments: CreditInstallment[];
+}
+
+export type DeliveryStage = 'Requested' | 'Picked Up' | 'On Route' | 'Delivered' | 'Confirmed';
+
+export interface LogisticsRoute {
+  id: string;
+  origin: string;
+  destination: string;
+  courierName: string;
+  courierHandle: string;
+  courierTrust: number;
+  departureTime: string;
+  capacityKg: number;
+  availableKg: number;
+  rewardPiPerKg: number;
+  vehicle: string;
+}
+
+export interface LogisticsDelivery {
+  id: string;
+  routeId: string;
+  origin: string;
+  destination: string;
+  itemDesc: string;
+  weightKg: number;
+  rewardPi: number;
+  senderHandle: string;
+  courierHandle: string;
+  courierName: string;
+  stage: DeliveryStage;
+  createdAt: string;
+  updatedAt: string;
+  txStatus: TxStatus;
+  timeline: { stage: DeliveryStage; time: string; note: string }[];
+}
+
+export interface AcademyQuiz {
+  questionId: string;
+  questionEn: string;
+  optionsId: string[];
+  optionsEn: string[];
+  correctIndex: number;
+  explanationId: string;
+  explanationEn: string;
+}
+
+export interface AcademyTrack {
+  id: string;
+  titleId: string;
+  titleEn: string;
+  category: 'Safety' | 'Commerce' | 'Trust' | 'Mesh' | 'Cooperative' | 'Language';
+  readMinutes: number;
+  trustBonus: number;
+  badgeLabelId: string;
+  badgeLabelEn: string;
+  summaryId: string;
+  summaryEn: string;
+  sectionsId: { heading: string; body: string }[];
+  sectionsEn: { heading: string; body: string }[];
+  whatsappSummaryId: string;
+  whatsappSummaryEn: string;
+  quiz: AcademyQuiz;
+}
+
+export interface HealthVolunteer {
+  id: string;
+  name: string;
+  handle: string;
+  hub: string;
+  role: 'Driver' | 'Blood Donor' | 'Health Cadre';
+  bloodType?: string;
+  trustScore: number;
+  available: boolean;
+  noteId: string;
+  noteEn: string;
+}
+
+export interface HealthDisbursement {
+  id: string;
+  title: string;
+  hub: string;
+  amountPi: number;
+  date: string;
+  verifiedBy: string;
+  category: 'Transport' | 'Medicine' | 'Emergency Aid';
+}
+
+export interface LandCarbonRecord {
+  id: string;
+  projectName: string;
+  hub: string;
+  type: 'Farm' | 'Tree Planting' | 'Solar Array';
+  stewardHandle: string;
+  stewardName: string;
+  landAreaHa: number;
+  treesPlanted: number;
+  co2AbsorbedKgYear: number;
+  harvestYieldLabel: string;
+  updatedAt: string;
+  isEstimate: boolean;
+}
+
+export type ScamVerdictLevel = 'Aman' | 'Waspada' | 'Penipuan';
+
+export interface ScamAnalysisResult {
+  level: ScamVerdictLevel;
+  score: number; // 0 (safe) to 100 (high scam risk)
+  summaryId: string;
+  summaryEn: string;
+  reasonsId: string[];
+  reasonsEn: string[];
+  suggestedCategory: ScamCategory;
+  detectedHandle?: string;
+}
+
+export interface GuardianChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+  relatedModule?: ModuleId;
+  reasoning?: string;
+}
+

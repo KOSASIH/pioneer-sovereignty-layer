@@ -58,6 +58,7 @@ export function ReputationPassport() {
     selectedPioneerId,
     setSelectedPioneerId,
     passportTimeline,
+    academyBadges,
     openShareModal,
     language,
   } = usePSL();
@@ -123,6 +124,29 @@ export function ReputationPassport() {
           </div>
         </div>
       </div>
+
+      {/* V5 Sovereign Academy Badges */}
+      {academyBadges.length > 0 && (
+        <div className="psl-panel rounded-2xl p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <Award className="h-4 w-4 text-emerald-400" />
+            <h3 className="font-display text-base font-medium text-slate-100">
+              {tr(language, 'Lencana Akademi Berdaulat', 'Sovereign Academy Badges')}
+            </h3>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {academyBadges.map((b) => (
+              <span
+                key={b}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200"
+              >
+                <Award className="h-3.5 w-3.5" />
+                {b}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* City Stamps + LIVE Action Timeline */}
       <div className="grid gap-6 lg:grid-cols-12">

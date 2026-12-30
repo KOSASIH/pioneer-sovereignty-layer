@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { AccessibilityModal } from './components/AccessibilityModal';
+import { AIGuardianAssistant } from './components/AIGuardianAssistant';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { HelpCenterModal } from './components/HelpCenterModal';
 import { Layout } from './components/Layout';
@@ -62,6 +63,24 @@ const TimeSkillBank = lazy(() =>
 );
 const VillageFederation = lazy(() =>
   import('./modules/VillageFederation').then((m) => ({ default: m.VillageFederation }))
+);
+const PriceOracle = lazy(() =>
+  import('./modules/PriceOracle').then((m) => ({ default: m.PriceOracle }))
+);
+const TrustCredit = lazy(() =>
+  import('./modules/TrustCredit').then((m) => ({ default: m.TrustCredit }))
+);
+const GotongRoyongLogistics = lazy(() =>
+  import('./modules/GotongRoyongLogistics').then((m) => ({ default: m.GotongRoyongLogistics }))
+);
+const SovereignAcademy = lazy(() =>
+  import('./modules/SovereignAcademy').then((m) => ({ default: m.SovereignAcademy }))
+);
+const HealthMutualAid = lazy(() =>
+  import('./modules/HealthMutualAid').then((m) => ({ default: m.HealthMutualAid }))
+);
+const CivilizationAnalytics = lazy(() =>
+  import('./modules/CivilizationAnalytics').then((m) => ({ default: m.CivilizationAnalytics }))
 );
 
 function ModuleSkeleton() {
@@ -126,6 +145,18 @@ function PSLShell() {
         return <OfflineMesh />;
       case 'governance':
         return <GovernanceHub />;
+      case 'oracle':
+        return <PriceOracle />;
+      case 'credit':
+        return <TrustCredit />;
+      case 'logistics':
+        return <GotongRoyongLogistics />;
+      case 'academy':
+        return <SovereignAcademy />;
+      case 'health':
+        return <HealthMutualAid />;
+      case 'analytics':
+        return <CivilizationAnalytics />;
       case 'admin':
         return <AdminConsole />;
       default:
@@ -155,6 +186,7 @@ function PSLShell() {
       <HelpCenterModal />
       <AccessibilityModal />
       <OnboardingModal />
+      <AIGuardianAssistant />
       <ToastHost />
     </div>
   );
