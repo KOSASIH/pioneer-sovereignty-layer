@@ -1,23 +1,46 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { HelpCenterModal } from './components/HelpCenterModal';
 import { Layout } from './components/Layout';
 import { LoadingShimmer } from './components/LoadingShimmer';
+import { OnboardingModal } from './components/OnboardingModal';
 import { ShareCardModal } from './components/ShareCardModal';
 import { StarfieldCanvas } from './components/StarfieldCanvas';
 import { ToastHost } from './components/ToastHost';
 import { WalletModal } from './components/WalletModal';
 import { PSLProvider, usePSL } from './context/PSLContext';
-import { AdminConsole } from './modules/AdminConsole';
-import { CommandCenter } from './modules/CommandCenter';
-import { CommunityTreasury } from './modules/CommunityTreasury';
-import { FoodEnergySovereignty } from './modules/FoodEnergySovereignty';
-import { GotongRoyongMap } from './modules/GotongRoyongMap';
-import { MizanVault } from './modules/MizanVault';
-import { OfflineMesh } from './modules/OfflineMesh';
-import { ReputationPassport } from './modules/ReputationPassport';
-import { ShopAIAgent } from './modules/ShopAIAgent';
-import { TimeSkillBank } from './modules/TimeSkillBank';
+
+const AdminConsole = lazy(() =>
+  import('./modules/AdminConsole').then((m) => ({ default: m.AdminConsole }))
+);
+const CommandCenter = lazy(() =>
+  import('./modules/CommandCenter').then((m) => ({ default: m.CommandCenter }))
+);
+const CommunityTreasury = lazy(() =>
+  import('./modules/CommunityTreasury').then((m) => ({ default: m.CommunityTreasury }))
+);
+const FoodEnergySovereignty = lazy(() =>
+  import('./modules/FoodEnergySovereignty').then((m) => ({ default: m.FoodEnergySovereignty }))
+);
+const GotongRoyongMap = lazy(() =>
+  import('./modules/GotongRoyongMap').then((m) => ({ default: m.GotongRoyongMap }))
+);
+const MizanVault = lazy(() =>
+  import('./modules/MizanVault').then((m) => ({ default: m.MizanVault }))
+);
+const OfflineMesh = lazy(() =>
+  import('./modules/OfflineMesh').then((m) => ({ default: m.OfflineMesh }))
+);
+const ReputationPassport = lazy(() =>
+  import('./modules/ReputationPassport').then((m) => ({ default: m.ReputationPassport }))
+);
+const ShopAIAgent = lazy(() =>
+  import('./modules/ShopAIAgent').then((m) => ({ default: m.ShopAIAgent }))
+);
+const TimeSkillBank = lazy(() =>
+  import('./modules/TimeSkillBank').then((m) => ({ default: m.TimeSkillBank }))
+);
 
 function ModuleSkeleton() {
   return (
@@ -86,13 +109,15 @@ function PSLShell() {
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
           >
-            {renderModule()}
+            <Suspense fallback={<ModuleSkeleton />}>{renderModule()}</Suspense>
           </motion.div>
         </AnimatePresence>
       </Layout>
       <WalletModal />
       <GlobalSearchModal />
       <ShareCardModal />
+      <HelpCenterModal />
+      <OnboardingModal />
       <ToastHost />
     </div>
   );

@@ -3,6 +3,7 @@ import {
   Bot,
   Clock,
   Globe2,
+  HelpCircle,
   Landmark,
   LayoutDashboard,
   Lock,
@@ -21,7 +22,8 @@ import {
 import React, { useState } from 'react';
 import { usePSL } from '../context/PSLContext';
 import { GROUP_LABELS, NAV_ITEMS, UI_COPY, tr } from '../i18n/translations';
-import { ModuleId } from '../types';
+import { ModuleId, UserRole } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 const MODULE_ICONS: Record<ModuleId, React.ComponentType<{ className?: string }>> = {
   command: LayoutDashboard,
@@ -59,8 +61,25 @@ export function Layout({ children }: { children: React.ReactNode }) {
     syncMeshQueue,
     toggleMeshOnline,
     activityFeed,
+    appMode,
+    piUser,
+    isPiBrowserEnv,
+    isAuthenticatingPi,
+    loginWithPi,
+    userRole,
+    switchRole,
+    setHelpModalOpen,
+    currentPioneer,
   } = usePSL();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const isPiConnected = Boolean(piUser && piUser.source === 'pi-sdk');
+  const roleLabel = (r: UserRole) =>
+    r === 'shop_owner'
+      ? tr(language, 'Pemilik Warung', 'Shop Owner')
+      : r === 'guardian'
+      ? tr(language, 'Admin / Guardian', 'Admin / Guardian')
+      : 'Pioneer';
 
   const handleSelectModule = (id: ModuleId) => {
     setActiveModule(id);
@@ -168,6 +187,46 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
           {/* Right actions */}
           <div className="flex items-center gap-2 shrink-0">
+            {/* Mode Badge: DEMO MODE (gold) or PI CONNECTED (emerald) */}
+            <button
+              onClick={() => {
+                if (!isPiConnected) void loginWithPi();
+              }}
+              className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-mono-tabular font-semibold tracking-wider transition-colors whitespace-nowrap shrink-0 ${
+                isPiConnected
+                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400/60 hover:bg-amber-500/15'
+              }`}
+              title={
+                isPiConnected
+                  ? piUser?.username
+                  : isPiBrowserEnv
+                  ? tr(language, 'Klik untuk masuk dengan Pi', 'Click to login with Pi')
+                  : tr(language, 'Mode Demo aktif — klik untuk menghubungkan profil', 'Demo Mode active — click to connect profile')
+              }
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isPiConnected ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              {isPiConnected
+                ? `PI CONNECTED · ${piUser?.username}`
+                : isAuthenticatingPi
+                ? tr(language, 'MENGHUBUNGKAN...', 'CONNECTING...')
+                : isPiBrowserEnv
+                ? tr(language, 'MASUK PI', 'LOGIN PI')
+                : 'DEMO MODE'}
+            </button>
+
+            <button
+              onClick={() => setHelpModalOpen(true)}
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800/90 bg-slate-900/60 text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-200 shrink-0"
+              aria-label="Open help center"
+            >
+              <HelpCircle className="h-4 w-4" />
+            </button>
+
             <button
               onClick={() => setSearchModalOpen(true)}
               className="flex h-10 items-center gap-2 rounded-lg border border-slate-800/90 bg-slate-900/60 px-2.5 text-xs text-slate-300 transition-colors hover:border-cyan-500/40 hover:text-white whitespace-nowrap shrink-0 sm:px-3"
@@ -259,28 +318,40 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   {items.map((item) => {
                     const Icon = item.id === 'mesh' && !meshOnline ? WifiOff : MODULE_ICONS[item.id];
                     const isActive = activeModule === item.id;
+                    const isRoleFocus =
+                      (userRole === 'shop_owner' && item.id === 'shop-ai') ||
+                      (userRole === 'guardian' && (item.id === 'admin' || item.id === 'vault'));
                     return (
                       <button
                         key={item.id}
                         onClick={() => handleSelectModule(item.id)}
-                        className={`flex min-h-[40px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-all whitespace-nowrap ${
+                        className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-all whitespace-nowrap ${
                           isActive
                             ? 'border border-violet-500/35 bg-violet-500/15 text-white shadow-[0_0_20px_-10px_rgba(139,92,246,0.8)]'
+                            : isRoleFocus
+                            ? 'border border-amber-500/25 bg-amber-500/8 text-amber-100 hover:bg-amber-500/15'
                             : 'border border-transparent text-slate-400 hover:bg-slate-900/70 hover:text-slate-100'
                         }`}
                       >
-                        <Icon
-                          className={`h-4 w-4 shrink-0 ${
-                            isActive
-                              ? 'text-violet-300'
-                              : item.id === 'mesh' && !meshOnline
-                              ? 'text-amber-400'
-                              : 'text-slate-500'
-                          }`}
-                        />
-                        <span className="truncate">
-                          {language === 'id' ? item.labelId : item.labelEn}
+                        <span className="flex min-w-0 items-center gap-3">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              isActive
+                                ? 'text-violet-300'
+                                : isRoleFocus
+                                ? 'text-amber-300'
+                                : item.id === 'mesh' && !meshOnline
+                                ? 'text-amber-400'
+                                : 'text-slate-500'
+                            }`}
+                          />
+                          <span className="truncate">
+                            {language === 'id' ? item.labelId : item.labelEn}
+                          </span>
                         </span>
+                        {isRoleFocus && !isActive && (
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                        )}
                       </button>
                     );
                   })}
@@ -289,7 +360,37 @@ export function Layout({ children }: { children: React.ReactNode }) {
             })}
           </div>
 
-          <div className="border-t border-slate-800/70 p-4 text-xs text-slate-400">
+          <div className="space-y-3 border-t border-slate-800/70 p-4 text-xs text-slate-400">
+            {/* Active Profile & Role Switcher */}
+            <div className="space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/60 p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-mono-tabular text-[11px] text-slate-200">
+                  {currentPioneer.handle}
+                </span>
+                <span className="font-mono-tabular text-[10px] text-cyan-300">
+                  {currentPioneer.trustScore}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(['pioneer', 'shop_owner', 'guardian'] as UserRole[]).map((r) => (
+                  <button
+                    key={r}
+                    onClick={() => switchRole(r)}
+                    className={`rounded px-1.5 py-1 text-[10px] font-medium transition-colors truncate ${
+                      userRole === r
+                        ? 'bg-violet-500/30 text-white'
+                        : 'text-slate-500 hover:bg-slate-900 hover:text-slate-200'
+                    }`}
+                    title={roleLabel(r)}
+                  >
+                    {r === 'pioneer' ? 'Pionir' : r === 'shop_owner' ? 'Warung' : 'Guard'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <PWAInstallButton />
+
             <button
               onClick={toggleMeshOnline}
               className={`flex min-h-[38px] w-full items-center justify-between rounded-lg border px-3 py-2 text-xs font-mono-tabular transition-colors ${
@@ -302,7 +403,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {meshOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
             </button>
             {queuedCount > 0 && (
-              <p className="mt-2 font-mono-tabular text-[11px] text-amber-300">
+              <p className="font-mono-tabular text-[11px] text-amber-300">
                 {queuedCount} {tr(language, 'transaksi antri offline', 'transactions queued offline')}
               </p>
             )}
@@ -365,16 +466,42 @@ export function Layout({ children }: { children: React.ReactNode }) {
                       })}
                     </div>
                   ))}
-                  <button
-                    onClick={() => {
-                      toggleMeshOnline();
-                      setMobileMenuOpen(false);
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 text-xs font-mono-tabular text-amber-200"
-                  >
-                    <span>{meshOnline ? UI_COPY.internetOnline[language] : UI_COPY.internetOffline[language]}</span>
-                    {meshOnline ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
-                  </button>
+                  <div className="space-y-2 border-t border-slate-800 pt-4">
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['pioneer', 'shop_owner', 'guardian'] as UserRole[]).map((r) => (
+                        <button
+                          key={r}
+                          onClick={() => switchRole(r)}
+                          className={`rounded-md py-1.5 text-[11px] font-medium ${
+                            userRole === r ? 'bg-violet-500/30 text-white' : 'bg-slate-900 text-slate-400'
+                          }`}
+                        >
+                          {r === 'pioneer' ? 'Pionir' : r === 'shop_owner' ? 'Warung' : 'Guard'}
+                        </button>
+                      ))}
+                    </div>
+                    <PWAInstallButton />
+                    <button
+                      onClick={() => {
+                        setHelpModalOpen(true);
+                        setMobileMenuOpen(false);
+                      }}
+                      className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-slate-700 text-xs text-slate-200"
+                    >
+                      <HelpCircle className="h-4 w-4 text-cyan-400" />
+                      {tr(language, 'Pusat Bantuan & FAQ', 'Help & FAQ')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        toggleMeshOnline();
+                        setMobileMenuOpen(false);
+                      }}
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 text-xs font-mono-tabular text-amber-200"
+                    >
+                      <span>{meshOnline ? UI_COPY.internetOnline[language] : UI_COPY.internetOffline[language]}</span>
+                      {meshOnline ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
               </motion.aside>
             </>
@@ -392,9 +519,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <p className="font-display text-sm tracking-[0.06em] text-slate-300">
                 {UI_COPY.footerManifesto[language]}
               </p>
-              <p className="text-xs text-slate-500">
-                Pioneer Sovereignty Layer · MIZAN Vault · {tr(language, 'Penyimpanan Lokal Aktif', 'Local State Active')}
-              </p>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-mono-tabular">
+                <span className="text-violet-300">PSL V3</span>
+                <span aria-hidden="true">·</span>
+                <span className={appMode === 'real' ? 'text-emerald-400' : 'text-amber-300'}>
+                  {appMode === 'real' ? 'PI CONNECTED' : 'DEMO MODE'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <a
+                  href="https://github.com/KOSASIH/pioneer-sovereignty-layer"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-cyan-300"
+                >
+                  KOSASIH/pioneer-sovereignty-layer
+                </a>
+              </div>
             </div>
           </footer>
         </div>

@@ -1,5 +1,9 @@
 export type Language = 'id' | 'en';
 
+export type UserRole = 'pioneer' | 'shop_owner' | 'guardian';
+
+export type AppMode = 'demo' | 'real';
+
 export type ModuleId =
   | 'command'
   | 'vault'
@@ -67,6 +71,7 @@ export interface ScamReport {
   timestamp: string;
   status: 'Open' | 'Resolved' | 'Dismissed';
   penaltyApplied: number;
+  vaultSyncStatus?: 'synced' | 'queued';
 }
 
 export interface NeedItem {
@@ -276,3 +281,58 @@ export interface HealthHistoryPoint {
   activeShops: number;
   trustAvg: number;
 }
+
+export type AuditActionType =
+  | 'payment'
+  | 'shop'
+  | 'stake'
+  | 'need'
+  | 'skill'
+  | 'trust'
+  | 'scam'
+  | 'auth'
+  | 'mesh'
+  | 'admin';
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  actionType: AuditActionType;
+  action: string;
+  amountPi?: number;
+  trustDelta?: number;
+  mode: AppMode;
+  syncStatus: 'synced' | 'offline-queued' | 'pending';
+}
+
+export interface BackendHealth {
+  ok: boolean;
+  version: string;
+  mode: AppMode;
+  env: {
+    PI_API_KEY: boolean;
+    ADMIN_PASSCODE: boolean;
+    SESSION_SECRET: boolean;
+  };
+  timestamp?: string;
+}
+
+export interface PiAuthUser {
+  uid: string;
+  username: string;
+  accessToken?: string;
+  source: 'pi-sdk' | 'demo';
+}
+
+export interface MizanVerificationResult {
+  handle: string;
+  name: string;
+  trustScore: number;
+  badges: string[];
+  scamStatus: 'Clean' | 'Watched' | 'Flagged';
+  verifiedAt: string;
+  source: 'MIZAN Vault';
+  mode: AppMode;
+}
+

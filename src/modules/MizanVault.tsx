@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import { CheckCircle2, RefreshCw, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -13,7 +13,8 @@ import {
 import { TrustGauge } from '../components/TrustGauge';
 import { usePSL } from '../context/PSLContext';
 import { SCAM_CATEGORY_LABELS, UI_COPY, tr } from '../i18n/translations';
-import { ScamCategory } from '../types';
+import { sanitizeHandle } from '../services/sanitize';
+import { MizanVerificationResult, ScamCategory } from '../types';
 
 export function MizanVault() {
   const {
@@ -26,6 +27,11 @@ export function MizanVault() {
     language,
     setActiveModule,
     highlightTarget,
+    verifyWithMizan,
+    mizanVerifications,
+    prefillScamHandle,
+    setPrefillScamHandle,
+    pushToast,
   } = usePSL();
 
   const [query, setQuery] = useState('');
@@ -35,6 +41,40 @@ export function MizanVault() {
   const [scamDesc, setScamDesc] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmReportOpen, setConfirmReportOpen] = useState(false);
+
+  // MIZAN Vault Bridge lookup state
+  const [bridgeHandle, setBridgeHandle] = useState('@deden.luragung');
+  const [bridgeChecking, setBridgeChecking] = useState(false);
+  const [bridgeResult, setBridgeResult] = useState<MizanVerificationResult | null>(null);
+  const reportFormRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    if (prefillScamHandle) {
+      setTargetHandle(prefillScamHandle);
+      setPrefillScamHandle('');
+      window.setTimeout(() => {
+        reportFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+    }
+  }, [prefillScamHandle, setPrefillScamHandle]);
+
+  const handleBridgeVerify = async (handleToCheck?: string) => {
+    const clean = sanitizeHandle(handleToCheck ?? bridgeHandle);
+    if (!clean) return;
+    setBridgeHandle(clean);
+    setBridgeChecking(true);
+    try {
+      const res = await verifyWithMizan(clean);
+      setBridgeResult(res);
+      pushToast(
+        tr(language, 'Verifikasi MIZAN selesai', 'MIZAN verification complete'),
+        `${res.handle} · ${res.trustScore}/1000`,
+        res.scamStatus === 'Clean' ? 'cyan' : 'gold'
+      );
+    } finally {
+      setBridgeChecking(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -96,6 +136,73 @@ export function MizanVault() {
             {tr(language, 'Laporan Terbuka', 'Open Reports')}
           </span>
         </div>
+      </div>
+
+      {/* MIZAN Vault Bridge Panel */}
+      <div className="psl-panel-cyan rounded-2xl border border-cyan-500/30 bg-[#07101E]/85 p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p className="font-mono-tabular text-[11px] tracking-[0.18em] text-cyan-300">
+              {tr(language, 'JEMBATAN MIZAN VAULT · SINKRONISASI KEPERCAYAAN', 'MIZAN VAULT BRIDGE · TRUST VERIFICATION')}
+            </p>
+            <p className="mt-1 text-sm text-slate-300">
+              {tr(
+                language,
+                'Periksa handle Pionir langsung ke lapisan MIZAN Vault untuk membaca skor kepercayaan, lencana, dan status laporan penipuan.',
+                'Check any Pioneer handle against the MIZAN Vault layer to read trust score, badges, and scam-report status.'
+              )}
+            </p>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleBridgeVerify();
+            }}
+            className="flex w-full gap-2 lg:w-auto"
+          >
+            <input
+              value={bridgeHandle}
+              onChange={(e) => setBridgeHandle(e.target.value)}
+              placeholder="@deden.luragung"
+              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#050812] px-3 py-2 font-mono-tabular text-sm text-cyan-100 outline-none focus:border-cyan-400 lg:w-56"
+            />
+            <button
+              type="submit"
+              disabled={bridgeChecking}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-lg bg-cyan-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-cyan-500 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${bridgeChecking ? 'animate-spin' : ''}`} />
+              {bridgeChecking
+                ? tr(language, 'Memeriksa...', 'Verifying...')
+                : tr(language, 'Verifikasi dengan MIZAN', 'Verify with MIZAN')}
+            </button>
+          </form>
+        </div>
+
+        {bridgeResult && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-cyan-500/20 pt-4 text-xs font-mono-tabular">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-slate-100 font-semibold">{bridgeResult.handle}</span>
+              <span className="text-cyan-300">{bridgeResult.trustScore}/1000</span>
+              <span
+                className={
+                  bridgeResult.scamStatus === 'Clean'
+                    ? 'text-emerald-400'
+                    : bridgeResult.scamStatus === 'Watched'
+                    ? 'text-amber-300'
+                    : 'text-rose-400'
+                }
+              >
+                {bridgeResult.scamStatus}
+              </span>
+              <span className="text-slate-400">{bridgeResult.badges.join(' · ')}</span>
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Source: <span className="text-cyan-300">{bridgeResult.source}</span> ·{' '}
+              {tr(language, 'Terverifikasi', 'Last verified')}: {bridgeResult.verifiedAt}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Pioneer Directory + Vault Profile */}
@@ -207,7 +314,30 @@ export function MizanVault() {
                 <ShieldCheck className="h-4 w-4 text-violet-300" />
                 {tr(language, 'Lihat Paspor Reputasi', 'Open Reputation Passport')}
               </button>
+              <button
+                onClick={() => void handleBridgeVerify(activePioneer.handle)}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-4 text-sm text-cyan-200 hover:bg-cyan-500/20"
+              >
+                <RefreshCw className="h-4 w-4" />
+                {tr(language, 'Verifikasi MIZAN', 'Verify MIZAN')}
+              </button>
+              <button
+                onClick={() => {
+                  setTargetHandle(activePioneer.handle);
+                  reportFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-4 text-sm text-rose-200 hover:bg-rose-500/20"
+              >
+                <ShieldAlert className="h-4 w-4 text-rose-400" />
+                {tr(language, 'Laporkan Penipuan', 'Report Scam')}
+              </button>
             </div>
+            {mizanVerifications[activePioneer.handle.toLowerCase()] && (
+              <p className="mt-3 font-mono-tabular text-[11px] text-cyan-300/90">
+                Source: MIZAN Vault · {tr(language, 'Terverifikasi terakhir', 'Last verified')}:{' '}
+                {mizanVerifications[activePioneer.handle.toLowerCase()].verifiedAt}
+              </p>
+            )}
 
             <div className="mt-5 border-t border-slate-800/70 pt-4">
               <p className="text-xs text-slate-400">
@@ -249,7 +379,7 @@ export function MizanVault() {
 
       {/* Scam Report Form + Recent Ledger */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <form onSubmit={handleValidateReport} className="psl-panel rounded-2xl p-6 lg:col-span-5">
+        <form ref={reportFormRef} onSubmit={handleValidateReport} className="psl-panel rounded-2xl p-6 lg:col-span-5">
           <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3">
             <ShieldAlert className="h-4 w-4 text-rose-400" />
             <h3 className="font-display text-lg font-medium text-slate-100">
@@ -347,8 +477,14 @@ export function MizanVault() {
                   </p>
                 </div>
                 <p className="mt-1 text-xs text-slate-300">{report.description}</p>
-                <p className="mt-1 text-[11px] font-mono-tabular text-slate-500">
-                  {report.reporterHandle} · {report.timestamp}
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular text-slate-500">
+                  <span>{report.reporterHandle} · {report.timestamp}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className={report.vaultSyncStatus === 'queued' ? 'text-amber-300' : 'text-cyan-300'}>
+                    {report.vaultSyncStatus === 'queued'
+                      ? tr(language, 'Antri sinkron Vault', 'Queued for Vault sync')
+                      : tr(language, 'Tersinkron Vault', 'Vault synced')}
+                  </span>
                 </p>
               </div>
             ))}

@@ -74,7 +74,12 @@ export function TrustGauge({ pioneer, language, compact = false }: TrustGaugePro
       </div>
 
       <div className={`space-y-2 ${compact ? '' : 'sm:col-span-7'}`}>
-        <p className="text-xs font-medium text-slate-400">{UI_COPY.trustEngine[language]}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-medium text-slate-400">{UI_COPY.trustEngine[language]}</p>
+          <span className="font-mono-tabular text-[10px] text-cyan-300/90">
+            Source: MIZAN Vault
+          </span>
+        </div>
         <div className="divide-y divide-slate-800/60">
           {rows.map((row) => (
             <div key={row.label} className="flex items-center justify-between py-1.5 text-xs">

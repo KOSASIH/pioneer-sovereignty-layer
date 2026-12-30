@@ -1,7 +1,19 @@
-import { CheckCircle2, Lock, LogOut, RotateCcw, ShieldAlert, Trash2, UserCheck } from 'lucide-react';
-import React, { useState } from 'react';
+import {
+  CheckCircle2,
+  ClipboardCopy,
+  FileText,
+  Lock,
+  LogOut,
+  RotateCcw,
+  Server,
+  ShieldAlert,
+  Trash2,
+  UserCheck,
+} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
 import { usePSL } from '../context/PSLContext';
 import { SCAM_CATEGORY_LABELS, UI_COPY, tr } from '../i18n/translations';
+import { AuditActionType } from '../types';
 
 export function AdminConsole() {
   const {
@@ -18,16 +30,65 @@ export function AdminConsole() {
     queuedCount,
     resetDemoData,
     language,
+    backendHealth,
+    appMode,
+    auditLogs,
+    sessionExpiresAt,
+    pushToast,
   } = usePSL();
 
   const [passcode, setPasscode] = useState('');
+  const [submittingAuth, setSubmittingAuth] = useState(false);
   const [reportTab, setReportTab] = useState<'Open' | 'All'>('Open');
+  const [auditFilter, setAuditFilter] = useState<'all' | AuditActionType>('all');
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    loginAdmin(passcode);
-    setPasscode('');
+    if (submittingAuth) return;
+    setSubmittingAuth(true);
+    try {
+      await loginAdmin(passcode);
+      setPasscode('');
+    } finally {
+      setSubmittingAuth(false);
+    }
   };
+
+  const filteredAudit = useMemo(
+    () =>
+      auditFilter === 'all'
+        ? auditLogs
+        : auditLogs.filter((entry) => entry.actionType === auditFilter),
+    [auditFilter, auditLogs]
+  );
+
+  const exportAuditSummary = async () => {
+    const lines = [
+      `PSL V3 Audit Summary (${new Date().toISOString().slice(0, 16).replace('T', ' ')})`,
+      `Mode: ${appMode.toUpperCase()} | Records: ${filteredAudit.length}`,
+      '---',
+      ...filteredAudit.slice(0, 40).map(
+        (l) =>
+          `[${l.timestamp}] [${l.actionType.toUpperCase()}] ${l.actor} — ${l.action}` +
+          (l.amountPi ? ` (${l.amountPi.toFixed(2)} Pi)` : '') +
+          (l.trustDelta ? ` (trust ${l.trustDelta > 0 ? '+' : ''}${l.trustDelta})` : '')
+      ),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      pushToast(
+        tr(language, 'Ringkasan audit disalin', 'Audit summary copied'),
+        `${filteredAudit.length} ${tr(language, 'catatan', 'entries')}`,
+        'emerald'
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const sessionMinsLeft = sessionExpiresAt
+    ? Math.max(0, Math.round((sessionExpiresAt - Date.now()) / 60000))
+    : null;
 
   if (!adminAuthenticated) {
     return (
@@ -63,10 +124,18 @@ export function AdminConsole() {
           </div>
           <button
             type="submit"
-            className="min-h-[44px] w-full rounded-lg bg-violet-600 text-sm font-medium text-white transition-colors hover:bg-violet-500"
+            disabled={submittingAuth}
+            className="min-h-[44px] w-full rounded-lg bg-violet-600 text-sm font-medium text-white transition-colors hover:bg-violet-500 disabled:opacity-60"
           >
-            {tr(language, 'Buka Konsol', 'Unlock Console')}
+            {submittingAuth
+              ? tr(language, 'Memverifikasi...', 'Verifying...')
+              : tr(language, 'Buka Konsol', 'Unlock Console')}
           </button>
+          <p className="text-[11px] font-mono-tabular text-slate-500">
+            {backendHealth.env.ADMIN_PASSCODE
+              ? tr(language, 'Validasi server aktif (ADMIN_PASSCODE).', 'Server validation active (ADMIN_PASSCODE).')
+              : tr(language, 'Mode Demo: ADMIN_PASSCODE belum disetel.', 'Demo Mode: ADMIN_PASSCODE not configured.')}
+          </p>
         </form>
       </div>
     );
@@ -124,6 +193,38 @@ export function AdminConsole() {
           <p className="mt-2 font-mono-tabular text-lg font-semibold text-emerald-400">
             {meshOnline ? 'Online' : 'Offline'} · {queuedCount}
           </p>
+        </div>
+      </div>
+
+      {/* Backend Readiness (/api/health booleans only, never values) */}
+      <div className="psl-panel rounded-2xl p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+          <div className="flex items-center gap-2">
+            <Server className="h-4 w-4 text-cyan-400" />
+            <h2 className="font-display text-lg font-medium text-slate-100">
+              {tr(language, 'Kesiapan Server Pi (GET /api/health)', 'Backend Pi Readiness (GET /api/health)')}
+            </h2>
+          </div>
+          <span className={`font-mono-tabular text-xs font-semibold ${appMode === 'real' ? 'text-emerald-400' : 'text-amber-300'}`}>
+            {appMode === 'real' ? 'REAL MODE' : 'DEMO MODE'}
+            {sessionMinsLeft !== null ? ` · ${sessionMinsLeft}m` : ''}
+          </span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3 text-xs font-mono-tabular">
+          {(['PI_API_KEY', 'ADMIN_PASSCODE', 'SESSION_SECRET'] as const).map((key) => {
+            const configured = backendHealth.env[key];
+            return (
+              <div
+                key={key}
+                className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-[#050812] px-4 py-3"
+              >
+                <span className="text-slate-300">{key}</span>
+                <span className={configured ? 'text-emerald-400' : 'text-slate-500'}>
+                  {configured ? 'true' : 'false'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -254,6 +355,74 @@ export function AdminConsole() {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      {/* Audit Trail Viewer */}
+      <div className="psl-panel rounded-2xl p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+          <div className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-violet-300" />
+            <h2 className="font-display text-lg font-medium text-slate-100">
+              {tr(language, 'Jejak Audit & Integritas Data', 'Audit Trail & Data Integrity')}
+            </h2>
+          </div>
+          <button
+            onClick={exportAuditSummary}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-3 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20"
+          >
+            <ClipboardCopy className="h-3.5 w-3.5" />
+            {tr(language, 'Salin Ringkasan', 'Export Summary')}
+          </button>
+        </div>
+
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {(['all', 'payment', 'shop', 'stake', 'need', 'skill', 'trust', 'scam', 'auth', 'mesh', 'admin'] as const).map(
+            (type) => (
+              <button
+                key={type}
+                onClick={() => setAuditFilter(type)}
+                className={`rounded-md px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
+                  auditFilter === type
+                    ? 'bg-violet-500/30 text-white'
+                    : 'border border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {type}
+              </button>
+            )
+          )}
+        </div>
+
+        <div className="max-h-80 divide-y divide-slate-800/60 overflow-y-auto pr-1">
+          {filteredAudit.map((entry) => (
+            <div key={entry.id} className="flex flex-col justify-between gap-2 py-2.5 text-xs sm:flex-row sm:items-center">
+              <div className="min-w-0">
+                <p className="text-slate-200">
+                  <span className="mr-2 font-mono-tabular text-[10px] uppercase text-violet-300">
+                    [{entry.actionType}]
+                  </span>
+                  {entry.action}
+                </p>
+                <p className="mt-0.5 font-mono-tabular text-[10px] text-slate-500">
+                  {entry.timestamp} · {entry.actor} · {entry.mode.toUpperCase()}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-3 font-mono-tabular text-[11px]">
+                {entry.amountPi !== undefined && (
+                  <span className="text-amber-300">{entry.amountPi.toFixed(2)} Pi</span>
+                )}
+                {entry.trustDelta !== undefined && entry.trustDelta !== 0 && (
+                  <span className={entry.trustDelta > 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                    {entry.trustDelta > 0 ? `+${entry.trustDelta}` : entry.trustDelta}
+                  </span>
+                )}
+                <span className={entry.syncStatus === 'offline-queued' ? 'text-amber-300' : 'text-cyan-400'}>
+                  {entry.syncStatus}
+                </span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

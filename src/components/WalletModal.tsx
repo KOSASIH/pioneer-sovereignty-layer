@@ -7,6 +7,8 @@ import {
   Copy,
   Handshake,
   Landmark,
+  QrCode,
+  ShieldAlert,
   ShoppingBag,
   Wallet,
   WifiOff,
@@ -15,6 +17,13 @@ import {
 import React, { useMemo, useState } from 'react';
 import { usePSL } from '../context/PSLContext';
 import { TX_STATUS_LABELS, UI_COPY, tr } from '../i18n/translations';
+import {
+  LARGE_PAYMENT_CONFIRM_THRESHOLD_PI,
+  MAX_SINGLE_PAYMENT_PI,
+  parsePaymentUri,
+  sanitizeHandle,
+  sanitizeText,
+} from '../services/sanitize';
 import { AnimatedCounter } from './AnimatedCounter';
 
 function ReceiveQRVisual({ seed }: { seed: string }) {
@@ -70,6 +79,9 @@ export function WalletModal() {
     meshOnline,
     queuedCount,
     pushToast,
+    inFlightPayment,
+    sessionExpiresAt,
+    appMode,
   } = usePSL();
 
   const [tab, setTab] = useState<'send' | 'receive' | 'history'>('send');
@@ -77,9 +89,38 @@ export function WalletModal() {
   const [recipient, setRecipient] = useState('@warung.berkah');
   const [amount, setAmount] = useState('5.0');
   const [memo, setMemo] = useState('');
+  const [paymentUriInput, setPaymentUriInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmStep, setConfirmStep] = useState(false);
   const [copiedHandle, setCopiedHandle] = useState(false);
+
+  const sessionMinsLeft = sessionExpiresAt
+    ? Math.max(0, Math.round((sessionExpiresAt - Date.now()) / 60000))
+    : null;
+
+  const handleParseUri = () => {
+    const parsed = parsePaymentUri(paymentUriInput);
+    if (!parsed) {
+      setFormError(
+        tr(
+          language,
+          'Format URI tidak valid. Contoh: psl://pay?to=warung.berkah&amount=5&note=beras',
+          'Invalid URI format. Example: psl://pay?to=warung.berkah&amount=5&note=beras'
+        )
+      );
+      return;
+    }
+    setRecipient(parsed.to);
+    setAmount(String(parsed.amount));
+    setMemo(parsed.note);
+    setPaymentUriInput('');
+    setFormError(null);
+    pushToast(
+      tr(language, 'Permintaan pembayaran dimuat', 'Payment request loaded'),
+      `${parsed.to} · ${parsed.amount.toFixed(2)} Pi`,
+      'cyan'
+    );
+  };
 
   const matchingPioneers = useMemo(() => {
     const q = searchRecipient.trim().toLowerCase();
@@ -93,12 +134,23 @@ export function WalletModal() {
   const handleValidate = (e: React.FormEvent) => {
     e.preventDefault();
     const numeric = Number(amount);
-    if (!recipient.trim()) {
+    const cleanRec = sanitizeHandle(recipient);
+    if (!cleanRec) {
       setFormError(tr(language, 'Pilih penerima terlebih dahulu.', 'Select a recipient first.'));
       return;
     }
     if (!Number.isFinite(numeric) || numeric <= 0) {
       setFormError(tr(language, 'Jumlah harus lebih dari 0 Pi.', 'Amount must be greater than 0 Pi.'));
+      return;
+    }
+    if (numeric > MAX_SINGLE_PAYMENT_PI) {
+      setFormError(
+        tr(
+          language,
+          `Batas keamanan maksimum ${MAX_SINGLE_PAYMENT_PI} Pi per transaksi.`,
+          `Safety limit is ${MAX_SINGLE_PAYMENT_PI} Pi per transaction.`
+        )
+      );
       return;
     }
     if (tab === 'send' && numeric > walletBalance) {
@@ -111,17 +163,20 @@ export function WalletModal() {
       pushToast(tr(language, 'Saldo Pi tidak cukup', 'Insufficient Pi balance'), msg, 'rose');
       return;
     }
+    setRecipient(cleanRec);
+    setMemo(sanitizeText(memo, 120));
     setFormError(null);
     if (tab === 'send') {
       setConfirmStep(true);
     } else {
-      receivePi(recipient, numeric, memo || tr(language, 'Transfer masuk', 'Incoming transfer'));
+      receivePi(cleanRec, numeric, sanitizeText(memo, 120) || tr(language, 'Transfer masuk', 'Incoming transfer'));
       setMemo('');
       setTab('history');
     }
   };
 
   const handleConfirmedSend = () => {
+    if (inFlightPayment) return;
     const numeric = Number(amount);
     if (sendPi(recipient, numeric, memo)) {
       setConfirmStep(false);
@@ -194,7 +249,12 @@ export function WalletModal() {
 
             {/* Balance readout */}
             <div className="border-b border-slate-800/80 bg-gradient-to-br from-amber-500/10 via-transparent to-violet-500/10 px-5 py-5">
-              <p className="text-xs text-slate-400">{UI_COPY.balance[language]}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-slate-400">{UI_COPY.balance[language]}</p>
+                <span className={`font-mono-tabular text-[10px] ${appMode === 'real' ? 'text-emerald-400' : 'text-amber-300'}`}>
+                  {appMode === 'real' ? 'PI CONNECTED' : 'DEMO MODE'}
+                </span>
+              </div>
               <p className="mt-1 text-3xl font-semibold text-amber-300">
                 <AnimatedCounter value={walletBalance} decimals={2} suffix=" Pi" />
               </p>
@@ -208,7 +268,24 @@ export function WalletModal() {
                     {queuedCount} {tr(language, 'antri', 'queued')}
                   </span>
                 )}
+                {sessionMinsLeft !== null && (
+                  <span className="text-slate-500">
+                    · {tr(language, `Sesi ${sessionMinsLeft}m`, `Session ${sessionMinsLeft}m`)}
+                  </span>
+                )}
               </div>
+            </div>
+
+            {/* Permanent Passphrase Safety Warning Banner */}
+            <div className="flex items-start gap-2 border-b border-rose-500/25 bg-rose-950/40 px-5 py-2.5 text-[11px] leading-snug text-rose-200">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+              <span>
+                {tr(
+                  language,
+                  'PSL dan MIZAN tidak pernah meminta passphrase. Yang meminta adalah penipu.',
+                  'PSL and MIZAN never ask for your passphrase. Anyone who asks is a scammer.'
+                )}
+              </span>
             </div>
 
             {/* Tabs */}
@@ -242,6 +319,32 @@ export function WalletModal() {
             <div className="flex-1 overflow-y-auto px-5 py-4">
               {tab === 'send' && !confirmStep && (
                 <form onSubmit={handleValidate} className="space-y-4">
+                  {/* Scan / Paste Payment Request URI */}
+                  <div className="rounded-xl border border-cyan-500/25 bg-cyan-950/20 p-3">
+                    <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-cyan-300">
+                      <QrCode className="h-3.5 w-3.5" />
+                      {tr(language, 'Pindai / Tempel Permintaan Bayar', 'Scan / Paste Payment Request')}
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={paymentUriInput}
+                        onChange={(e) => {
+                          setPaymentUriInput(e.target.value);
+                          setFormError(null);
+                        }}
+                        placeholder="psl://pay?to=warung.berkah&amount=5&note=beras"
+                        className="min-w-0 flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono-tabular text-[11px] text-cyan-100 placeholder-slate-600 outline-none focus:border-cyan-500/50"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleParseUri}
+                        className="shrink-0 rounded-lg bg-cyan-600/85 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-cyan-500"
+                      >
+                        {tr(language, 'Muat', 'Load')}
+                      </button>
+                    </div>
+                  </div>
+
                   <div>
                     <label className="mb-1 block text-xs text-slate-400">
                       {tr(language, 'Cari Pionir / Warung', 'Search Pioneer / Shop')}
@@ -348,18 +451,32 @@ export function WalletModal() {
                       </span>
                     </div>
                   </div>
+                  {Number(amount) >= LARGE_PAYMENT_CONFIRM_THRESHOLD_PI && (
+                    <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-950/35 px-3 py-2 text-[11px] text-amber-200">
+                      <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                      <span>
+                        {tr(
+                          language,
+                          `Nominal besar (>= ${LARGE_PAYMENT_CONFIRM_THRESHOLD_PI} Pi). Pastikan handle penerima & skor MIZAN sudah benar.`,
+                          `Large transfer (>= ${LARGE_PAYMENT_CONFIRM_THRESHOLD_PI} Pi). Double-check the recipient handle and MIZAN score.`
+                        )}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex gap-2.5 pt-2">
                     <button
                       onClick={() => setConfirmStep(false)}
-                      className="min-h-[42px] flex-1 rounded-lg border border-slate-700 text-xs text-slate-300 hover:bg-slate-800"
+                      disabled={inFlightPayment}
+                      className="min-h-[42px] flex-1 rounded-lg border border-slate-700 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
                     >
                       {UI_COPY.cancel[language]}
                     </button>
                     <button
                       onClick={handleConfirmedSend}
-                      className="min-h-[42px] flex-1 rounded-lg bg-emerald-600 text-xs font-medium text-white hover:bg-emerald-500"
+                      disabled={inFlightPayment}
+                      className="min-h-[42px] flex-1 rounded-lg bg-emerald-600 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
                     >
-                      {UI_COPY.confirm[language]}
+                      {inFlightPayment ? tr(language, 'Memproses...', 'Processing...') : UI_COPY.confirm[language]}
                     </button>
                   </div>
                 </div>

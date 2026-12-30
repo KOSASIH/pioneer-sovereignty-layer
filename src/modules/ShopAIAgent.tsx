@@ -1,4 +1,4 @@
-import { Bot, CheckCircle2, Plus, Send, ShoppingBag } from 'lucide-react';
+import { Bot, Check, CheckCircle2, Copy, Plus, QrCode, Send, Share2, ShieldAlert, ShoppingBag } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import {
   Bar,
@@ -14,6 +14,50 @@ import {
 } from 'recharts';
 import { usePSL } from '../context/PSLContext';
 import { tr } from '../i18n/translations';
+import { buildPaymentUri } from '../services/sanitize';
+
+function ShopQRVisual({ seed }: { seed: string }) {
+  const size = 11;
+  const cells = useMemo(() => {
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Array.from({ length: size * size }, (_, idx) => {
+      const r = Math.floor(idx / size);
+      const c = idx % size;
+      const inFinder =
+        (r < 3 && c < 3) || (r < 3 && c >= size - 3) || (r >= size - 3 && c < 3);
+      if (inFinder) {
+        return !(r === 1 && c === 1) && !(r === 1 && c === size - 2) && !(r === size - 2 && c === 1);
+      }
+      return Math.abs(Math.sin(h * 0.00013 + r * 17.3 + c * 31.7)) > 0.44;
+    });
+  }, [seed]);
+
+  return (
+    <div className="inline-block rounded-xl border border-amber-500/35 bg-[#040710] p-3">
+      <div
+        className="grid gap-[3px]"
+        style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`, width: 138, height: 138 }}
+      >
+        {cells.map((filled, idx) => (
+          <div
+            key={idx}
+            className={`rounded-[2px] ${
+              filled
+                ? idx % 5 === 0
+                  ? 'bg-amber-400'
+                  : 'bg-violet-300'
+                : 'bg-slate-900/75'
+            }`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 interface ChatMsg {
   id: string;
@@ -35,10 +79,47 @@ export function ShopAIAgent() {
     meshOnline,
     language,
     highlightTarget,
+    userRole,
+    inFlightPayment,
+    openScamReportFor,
+    pushToast,
   } = usePSL();
 
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
+  const [qrAmount, setQrAmount] = useState('5');
+  const [qrNote, setQrNote] = useState('beras');
+  const [copiedUri, setCopiedUri] = useState(false);
+
+  const paymentUri = useMemo(
+    () => buildPaymentUri('warung.berkah', Number(qrAmount) || 0, qrNote),
+    [qrAmount, qrNote]
+  );
+
+  const handleCopyUri = async () => {
+    try {
+      await navigator.clipboard.writeText(paymentUri);
+      setCopiedUri(true);
+      pushToast(tr(language, 'URI pembayaran disalin', 'Payment URI copied'), paymentUri, 'emerald');
+      window.setTimeout(() => setCopiedUri(false), 1600);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleShareCaption = async () => {
+    const caption = tr(
+      language,
+      `Bayar ${qrAmount || 0} Pi ke Warung Berkah (@warung.berkah) untuk ${qrNote || 'belanja'}. Tempel di Dompet PSL: ${paymentUri}`,
+      `Pay ${qrAmount || 0} Pi to Warung Berkah (@warung.berkah) for ${qrNote || 'purchase'}. Paste in PSL Wallet: ${paymentUri}`
+    );
+    try {
+      await navigator.clipboard.writeText(caption);
+      pushToast(tr(language, 'Caption siap dibagikan', 'Share caption copied'), '@warung.berkah', 'cyan');
+    } catch {
+      // ignore
+    }
+  };
   const [messages, setMessages] = useState<ChatMsg[]>(() => [
     {
       id: 'm-1',
@@ -207,13 +288,99 @@ export function ShopAIAgent() {
             {tr(language, 'Agen AI untuk Setiap Warung', 'AI Agent for Every Shop')}
           </h1>
         </div>
-        <div className="text-xs font-mono-tabular text-slate-400">
-          Pi Share:{' '}
-          <span className="text-violet-300">
-            {Math.round((totalPiSales / Math.max(1, totalPiSales + totalCashSales)) * 100)}%
-          </span>{' '}
-          · {tr(language, 'Saldo Anda', 'Your Balance')}:{' '}
-          <span className="text-amber-300">{walletBalance.toFixed(2)} Pi</span>
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tabular text-slate-400">
+          {userRole === 'shop_owner' && (
+            <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+              {tr(language, 'MODE PEMILIK WARUNG', 'SHOP OWNER MODE')}
+            </span>
+          )}
+          <span>
+            Pi Share:{' '}
+            <span className="text-violet-300">
+              {Math.round((totalPiSales / Math.max(1, totalPiSales + totalCashSales)) * 100)}%
+            </span>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {tr(language, 'Saldo Anda', 'Your Balance')}:{' '}
+            <span className="text-amber-300">{walletBalance.toFixed(2)} Pi</span>
+          </span>
+          <button
+            onClick={() => openScamReportFor('@warung.berkah')}
+            className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 text-[11px] text-rose-200 hover:bg-rose-500/20"
+          >
+            <ShieldAlert className="h-3 w-3 text-rose-400" />
+            {tr(language, 'Laporkan', 'Report Scam')}
+          </button>
+        </div>
+      </div>
+
+      {/* Terima Pi QR Payment Request Panel */}
+      <div className="psl-panel rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/8 via-[#070B18] to-violet-500/8 p-6">
+        <div className="grid gap-6 md:grid-cols-12 md:items-center">
+          <div className="flex justify-center md:col-span-3">
+            <ShopQRVisual seed={paymentUri} />
+          </div>
+          <div className="space-y-3 md:col-span-9">
+            <div className="flex items-center gap-2">
+              <QrCode className="h-4 w-4 text-amber-400" />
+              <h2 className="font-display text-lg font-medium text-slate-100">
+                {tr(language, 'Terima Pi — Kode QR Pembayaran', 'Receive Pi — QR Payment Request')}
+              </h2>
+            </div>
+            <p className="text-xs text-slate-400">
+              {tr(
+                language,
+                'Bagikan URI ini ke pembeli. Pembeli cukup menempel di Dompet PSL untuk mengisi penerima, nominal, dan catatan otomatis.',
+                'Share this URI with customers. Pasting it inside the PSL Wallet pre-fills recipient, amount, and note automatically.'
+              )}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-[11px] text-slate-400">
+                  {tr(language, 'Nominal (Pi)', 'Amount (Pi)')}
+                </label>
+                <input
+                  type="number"
+                  min="0.1"
+                  step="0.5"
+                  value={qrAmount}
+                  onChange={(e) => setQrAmount(e.target.value)}
+                  className="w-full rounded-lg border border-slate-800 bg-[#050812] px-3 py-2 font-mono-tabular text-sm text-amber-200 outline-none focus:border-amber-500/50"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] text-slate-400">
+                  {tr(language, 'Catatan Barang', 'Order Note')}
+                </label>
+                <input
+                  value={qrNote}
+                  onChange={(e) => setQrNote(e.target.value)}
+                  placeholder="beras"
+                  className="w-full rounded-lg border border-slate-800 bg-[#050812] px-3 py-2 text-sm text-slate-100 outline-none focus:border-violet-500/50"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <code className="max-w-full truncate rounded-lg border border-slate-800 bg-[#040710] px-3 py-2 font-mono-tabular text-[11px] text-cyan-300">
+                {paymentUri}
+              </code>
+              <button
+                onClick={handleCopyUri}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 px-3 text-xs font-medium text-amber-200 hover:bg-amber-500/30"
+              >
+                {copiedUri ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {tr(language, 'Salin URI', 'Copy URI')}
+              </button>
+              <button
+                onClick={handleShareCaption}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 text-xs text-slate-200 hover:border-cyan-400/50"
+              >
+                <Share2 className="h-3.5 w-3.5 text-cyan-300" />
+                {tr(language, 'Salin Caption', 'Copy Caption')}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -247,8 +414,9 @@ export function ShopAIAgent() {
                     <span className="font-mono-tabular text-[10px] text-slate-500">{m.time}</span>
                     {m.action && (
                       <button
+                        disabled={inFlightPayment}
                         onClick={() => payShopPurchase(m.action!.productId, m.action!.qty, m.action!.pricePi, true)}
-                        className="rounded-md bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-500"
+                        className="rounded-md bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
                       >
                         {m.action.label}
                       </button>
@@ -416,8 +584,9 @@ export function ShopAIAgent() {
                       <td className="py-3 text-right">
                         <div className="inline-flex gap-1.5">
                           <button
+                            disabled={inFlightPayment}
                             onClick={() => payShopPurchase(p.id, 1, p.pricePi, true)}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-violet-600/85 px-2.5 text-xs text-white hover:bg-violet-500"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-violet-600/85 px-2.5 text-xs text-white hover:bg-violet-500 disabled:opacity-50"
                           >
                             <ShoppingBag className="h-3 w-3" />
                             {tr(language, 'Bayar', 'Buy')}
