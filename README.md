@@ -134,10 +134,15 @@ Make sure `.env` is listed in `.gitignore`.
 - [x] Guardian Network and emergency resilience mode
 - [x] Four languages: Indonesian, English, Filipino, Hausa
 - [x] Public deployment on Vercel
+- [x] **V5 — Sovereign Intelligence:** price oracle, predictive needs, trust credit, logistics, academy, health mutual aid, carbon ledger, AI Guardian scam checker
+- [x] **V6 — Open Protocol:** public trust API playground, developer keys, trust badge embed, federation sync, portable identity, plugin marketplace
+- [x] **V7 — Trustworthy Launch:** Safety Center with panic flow, guardian moderation queue, backup and restore, elder mode, offline honesty, launch checklist
 
 ### 🔨 In Progress
 
-- [ ] **V5 — Sovereign Intelligence:** price oracle, predictive needs, trust-based credit, logistics, academy, AI Guardian scam checker
+- [ ] Official Pi Developer registration, Pi Browser login, server-side payment approval
+- [ ] MIZAN Vault live server connection
+- [ ] First real warung in Luragung accepting Pi under MIZAN protection
 
 ### 🌱 Next
 
